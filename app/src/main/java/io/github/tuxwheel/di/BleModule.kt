@@ -2,6 +2,7 @@ package io.github.tuxwheel.di
 
 import io.github.tuxwheel.ble.BleSessionViewModel
 import io.github.tuxwheel.background.BackgroundWheelManager
+import io.github.tuxwheel.background.SessionGuard
 import org.koin.android.ext.koin.androidApplication
 import org.koin.dsl.module
 
@@ -24,6 +25,10 @@ import org.koin.dsl.module
  */
 val bleModule = module {
     single { BackgroundWheelManager(androidApplication(), get(), get()) }
+
+    // Holds the wake lock and the foreground service that keep a connected wheel alive
+    // when the screen goes off or the app leaves the foreground.
+    single { SessionGuard(androidApplication(), get()) }
 
     // Shared BLE session singleton for the app.
     single<BleSessionViewModel> {

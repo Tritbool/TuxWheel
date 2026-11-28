@@ -276,7 +276,17 @@ class BleSessionViewModel internal constructor(
     // True once the library reported an active protocol for the current connection.
     private var protocolActive: Boolean = false
     private var protocolWatchdogJob: Job? = null
-    private var passwordPromptOffered = false
+    // Address the PIN offer was settled for: null while no offer has been made for the current
+    // protocol session, blank when the offer was made before the device was published.
+    private var passwordOfferAddress: String? = null
+    // True from sending a stored PIN until the wheel confirms it or the window expires.
+    private var passwordReplayPending = false
+    // True once the user answered the dialog, so a late device must not override them with a replay.
+    private var passwordOfferAnswered = false
+    // True while a PIN that produced no confirmation is being re-checked with the wheel. Some
+    // wheels accept a PIN without ever re-reporting their authentication status, so silence is
+    // not a rejection and the dialog must not be raised until the wheel asks again.
+    private var passwordVerificationPending = false
     private var passwordResponseJob: Job? = null
     private var diagnosticLogJob: Job? = null
 
@@ -310,6 +320,14 @@ class BleSessionViewModel internal constructor(
     }
 
     internal fun updateWheelSecurity(security: WheelSecurityState?, client: EucBleClient = _eucBleClient) {
+        val previousAuth = _sessionState.value.wheelAuthentication
+        val nextAuth = security?.authentication ?: AuthenticationState.UNKNOWN
+        if (nextAuth != previousAuth) {
+            Timber.i(
+                "WheelAuth: state %s -> %s (lock=%s, address=%s)",
+                previousAuth, nextAuth, security?.lock, _sessionState.value.deviceAddress,
+            )
+        }
         refreshSecurityCapabilities(client)
         _sessionState.update {
             it.copy(
@@ -318,23 +336,115 @@ class BleSessionViewModel internal constructor(
             )
         }
         if (security == null || !isCommandSupported(CommandType.AUTHENTICATE)) {
-            resetPasswordPrompt()
-        } else if (!passwordPromptOffered) {
-            passwordPromptOffered = true
-            val address = _sessionState.value.deviceAddress
-            val savedPin = if (address.isNotBlank()) passwordVault.load(address) else null
-            if (savedPin != null && address.isNotBlank() && replayedPinAddress != address) {
-                replayedPinAddress = address
-                replaySavedPassword(savedPin)
-            } else if (savedPin == null) {
-                _sessionState.update { it.copy(passwordPromptRequired = true) }
+            if (passwordOfferAddress != null || passwordReplayPending) {
+                Timber.i(
+                    "WheelAuth: offer reset: security=%s authenticateSupported=%s",
+                    security, isCommandSupported(CommandType.AUTHENTICATE),
+                )
             }
+            resetPasswordPrompt()
+        } else {
+            if (security.authentication == AuthenticationState.REQUIRED) {
+                Timber.i("WheelAuth: device reports authentication REQUIRED (address=%s)", _sessionState.value.deviceAddress)
+            }
+            offerWheelPassword(security)
         }
         if (security?.authentication == AuthenticationState.AUTHENTICATED) {
+            if (passwordReplayPending || passwordVerificationPending ||
+                previousAuth != AuthenticationState.AUTHENTICATED
+            ) {
+                Timber.i("WheelAuth: wheel confirmed authentication")
+            }
+            passwordReplayPending = false
+            passwordVerificationPending = false
             passwordResponseJob?.cancel()
             passwordResponseJob = null
             _sessionState.update { it.copy(passwordPromptRequired = false, passwordPromptError = false) }
         }
+    }
+
+    /**
+     * Answers a KingSong authentication request once per connection: a stored PIN is replayed
+     * silently, anything else opens the manual prompt.
+     *
+     * The protocol publishes its initial security state before the connection callback publishes
+     * the device, so the address can still be blank on the first report. Reading the vault then
+     * would look like "no PIN is saved" and pop the dialog on every connection, so the offer is
+     * left open and settled as soon as an address arrives.
+     */
+    /**
+     * Raises the manual password dialog and records why, so a device-side surprise can be traced
+     * from logcat instead of being guessed at.
+     */
+    private fun showPasswordPrompt(reason: String, error: Boolean = false) {
+        Timber.i(
+            "WheelAuth: prompt shown (%s) address=%s auth=%s replayedFor=%s offeredFor=%s",
+            reason,
+            _sessionState.value.deviceAddress.ifBlank { "<not published yet>" },
+            _sessionState.value.wheelAuthentication,
+            replayedPinAddress ?: "<none>",
+            passwordOfferAddress?.ifBlank { "<not published yet>" } ?: "<none>",
+        )
+        _sessionState.update { it.copy(passwordPromptRequired = true, passwordPromptError = error) }
+    }
+
+    private fun offerWheelPassword(security: WheelSecurityState) {
+        // Once the dialog has been answered this offer is closed; a later request is handled by the
+        // retry timeout, not by reaching back into the vault over the user's answer.
+        if (passwordOfferAnswered) return
+        val address = _sessionState.value.deviceAddress
+        val offeredFor = passwordOfferAddress
+        if (offeredFor == null) {
+            if (address.isBlank()) {
+                showPasswordPrompt("no address yet")
+                return
+            }
+            passwordOfferAddress = address
+            if (!sendStoredPin()) {
+                showPasswordPrompt("no stored pin")
+            }
+            return
+        }
+        if (offeredFor.isBlank() && address.isNotBlank()) {
+            passwordOfferAddress = address
+            if (sendStoredPin()) {
+                _sessionState.update { it.copy(passwordPromptRequired = false, passwordPromptError = false) }
+            }
+            return
+        }
+        // The wheel asked again after an offer that had no stored PIN to send: it may report its
+        // authentication status late, or a PIN may have been saved since the first report.
+        if (security.authentication == AuthenticationState.REQUIRED &&
+            !passwordReplayPending && passwordResponseJob == null
+        ) {
+            sendStoredPin()
+        }
+    }
+
+    /**
+     * Sends the PIN stored for the connected wheel, at most once per connection and address.
+     * Returns false when nothing was stored, nothing was sent, or this connection already spent
+     * its single replay — a failed PIN must fall back to the manual dialog instead of looping.
+     */
+    private fun sendStoredPin(): Boolean {
+        val address = _sessionState.value.deviceAddress
+        if (address.isBlank()) {
+            Timber.i("WheelAuth: stored PIN skipped, no device address yet")
+            return false
+        }
+        if (replayedPinAddress == address) {
+            Timber.i("WheelAuth: stored PIN already replayed once for this connection")
+            return false
+        }
+        val pin = passwordVault.load(address)
+        if (pin == null) {
+            Timber.i("WheelAuth: no PIN saved for %s", address)
+            return false
+        }
+        Timber.i("WheelAuth: PIN found for %s, replaying it", address)
+        replayedPinAddress = address
+        replaySavedPassword(pin)
+        return true
     }
 
     internal fun handleWheelSecurityEvent(event: WheelSecurityEvent) {
@@ -360,14 +470,34 @@ class BleSessionViewModel internal constructor(
             }
         }
         if (event is WheelSecurityEvent.AuthenticationStatus &&
-            event.state == AuthenticationState.REQUIRED && passwordResponseJob != null
+            event.state == AuthenticationState.REQUIRED
         ) {
-            retryPasswordPrompt()
+            Timber.i(
+                "WheelAuth: wheel asks for a PIN (replayPending=%s, awaitingAnswer=%s)",
+                passwordReplayPending, passwordResponseJob != null,
+            )
+            if (passwordVerificationPending) {
+                // The PIN was accepted silently or not: this is the wheel answering that it still
+                // needs one, which is the only real rejection the app can observe.
+                passwordVerificationPending = false
+                passwordResponseJob?.cancel()
+                passwordResponseJob = null
+                showPasswordPrompt("wheel still asks for a PIN", error = true)
+                return
+            }
+            // The library reports the state change and this event for the same wheel frame, so a
+            // request that arrives while a stored PIN is still awaiting its confirmation is the
+            // wheel repeating its question, not a rejection of that PIN. Only a manually entered
+            // password may fail here; a vault replay is bounded by its own confirmation window.
+            if (passwordResponseJob != null && !passwordReplayPending) retryPasswordPrompt()
         }
     }
 
     private fun resetPasswordPrompt() {
-        passwordPromptOffered = false
+        passwordOfferAddress = null
+        passwordOfferAnswered = false
+        passwordReplayPending = false
+        passwordVerificationPending = false
         replayedPinAddress = null
         passwordResponseJob?.cancel()
         passwordResponseJob = null
@@ -383,23 +513,59 @@ class BleSessionViewModel internal constructor(
         }
     }
 
+    /**
+     * A PIN that produced no `AUTHENTICATED` frame is not a rejection: the btsnoop captures of the
+     * official KingSong app show the wheel answering `0x44` with `0x46 status=00`, but a wheel that
+     * accepts the PIN silently keeps answering only its lock query. Re-ask the wheel the same way
+     * the official app does (`0x5E` before every lock action) and raise the dialog only if it
+     * answers that it still needs a PIN.
+     */
     private fun retryPasswordPrompt() {
         passwordResponseJob?.cancel()
         passwordResponseJob = null
-        _sessionState.update { it.copy(passwordPromptRequired = true, passwordPromptError = true) }
+        passwordReplayPending = false
+        if (!isCommandSupported(CommandType.REQUEST_LOCK_STATE)) {
+            showPasswordPrompt("no confirmation within 10s", error = true)
+            return
+        }
+        passwordVerificationPending = true
+        Timber.i(
+            "WheelAuth: no confirmation within 10s, re-querying the wheel instead of prompting (address=%s)",
+            _sessionState.value.deviceAddress.ifBlank { "<not published yet>" },
+        )
+        requestWheelLockState()
+        passwordResponseJob = viewModelScope.launch {
+            delay(10_000.milliseconds)
+            passwordVerificationPending = false
+            passwordResponseJob = null
+            showPasswordPrompt("no confirmation after re-query", error = true)
+        }
     }
 
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     fun submitWheelPassword(password: String) {
         if (!_sessionState.value.passwordPromptRequired) return
         if (password.isNotEmpty() && (password.length != 4 || password.any { it !in '0'..'9' })) return
+        // The user answered the request, so the automatic replay no longer applies to it.
+        Timber.i(
+            "WheelAuth: dialog answered with %s (address=%s)",
+            if (password.isEmpty()) "cancel" else "a PIN",
+            _sessionState.value.deviceAddress.ifBlank { "<not published yet>" },
+        )
+        passwordOfferAddress = _sessionState.value.deviceAddress
+        passwordOfferAnswered = true
+        passwordReplayPending = false
         _sessionState.update { it.copy(passwordPromptRequired = false, passwordPromptError = false) }
         if (password.isEmpty()) return
-        if (!isCommandSupported(CommandType.AUTHENTICATE)) return
+        if (!isCommandSupported(CommandType.AUTHENTICATE)) {
+            Timber.i("WheelAuth: manual PIN dropped, AUTHENTICATE not supported")
+            return
+        }
         passwordResponseJob = viewModelScope.launch {
             delay(10_000.milliseconds)
             retryPasswordPrompt()
         }
+        Timber.i("WheelAuth: sending manual PIN to the wheel (address=%s)", _sessionState.value.deviceAddress)
         sendCommand(CommandType.AUTHENTICATE.name, CommandValue.Text(password))
     }
 
@@ -411,10 +577,11 @@ class BleSessionViewModel internal constructor(
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     private fun replaySavedPassword(password: String) {
         if (!isCommandSupported(CommandType.AUTHENTICATE)) {
-            _sessionState.update { it.copy(passwordPromptRequired = true) }
+            showPasswordPrompt("AUTHENTICATE not supported")
             return
         }
         _sessionState.update { it.copy(passwordPromptRequired = false, passwordPromptError = false) }
+        passwordReplayPending = true
         passwordResponseJob = viewModelScope.launch {
             delay(10_000.milliseconds)
             retryPasswordPrompt()
@@ -427,8 +594,13 @@ class BleSessionViewModel internal constructor(
 
     fun saveWheelPasswordForCurrentWheel(password: String): Boolean {
         val address = _sessionState.value.deviceAddress
-        if (address.isBlank() || password.length != 4 || password.any { it !in '0'..'9' }) return false
-        return passwordVault.save(address, password)
+        if (address.isBlank() || password.length != 4 || password.any { it !in '0'..'9' }) {
+            Timber.w("WheelAuth: cannot save PIN, address=%s", address.ifBlank { "<blank>" })
+            return false
+        }
+        val saved = passwordVault.save(address, password)
+        Timber.i("WheelAuth: PIN %s for %s", if (saved) "saved" else "save FAILED", address)
+        return saved
     }
 
     fun forgetWheelPassword(address: String = _sessionState.value.deviceAddress) {

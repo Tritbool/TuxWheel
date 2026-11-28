@@ -8,6 +8,7 @@ import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
+import timber.log.Timber
 
 /**
  * Encrypted storage for KingSong wheel PINs, keyed by wheel address.
@@ -49,6 +50,9 @@ class WheelPasswordVault(context: Context) {
             )
             String(cipher.doFinal(decode(parts[1])), Charsets.UTF_8)
         } catch (e: Exception) {
+            // Sealed data that no longer decrypts is unusable; dropping it is what lets the app
+            // fall back to asking the user instead of failing the authentication in silence.
+            Timber.w(e, "Dropping unreadable wheel PIN; the next connection will ask again")
             remove(address)
             null
         }

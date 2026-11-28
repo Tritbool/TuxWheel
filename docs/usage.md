@@ -33,6 +33,23 @@ stability.
 
 ## Connect to a wheel
 
+### Keeping the connection alive with the screen off
+
+Whenever a wheel is connected, TuxWheel runs a session guard: a partial wake lock
+keeps the CPU awake so the BLE polling loop is not frozen by Doze, and a
+foreground service raises the process priority so Android and the manufacturer
+battery managers do not take the app down when the phone is pocketed or another
+app is opened. Both are needed: the wake lock alone stops the CPU sleeping but
+leaves the process a first candidate for the low-memory killer, which drops the
+link all the same.
+
+The guard is armed for any connection, with or without logging, and is released
+about ninety seconds after a disconnect so a brief reconnect is not exposed. It
+survives swiping TuxWheel away from the recent apps. Grant the battery
+optimisation exemption when the app asks for it, and disable the manufacturer
+deep-sleep restrictions for TuxWheel on aggressive phones, since those can still
+override a foreground service.
+
 ### Optional black box
 
 In the main settings menu, open **Black box** and enable it after saving your wheels.
@@ -129,11 +146,19 @@ written to storage, keyed by wheel address). A saved PIN is replayed
 automatically once per connection when the wheel asks for it — this is what
 lets the black box and the saved-wheel auto-connect authenticate on their
 own — and a wrong or stale PIN simply falls back to the manual dialog.
-The "Forget the saved password" button in the same dialog removes it.
+The wheel repeating that it needs a password is its question, not a rejection
+of the PIN just sent, so a saved PIN is given its full confirmation window
+before the dialog appears. The "Forget the saved password" button in the same
+dialog removes it.
 Nothing is saved unless you tick the checkbox; empty input or Cancel sends
 no authentication command.
-Unconfirmed authentication offers retry; it does not necessarily mean a wrong
-password. Authentication does not automatically send the experimental wheel
+A PIN that produces no confirmation is **not** treated as a wrong password.
+Some wheels accept a PIN without ever reporting that they are authenticated, so
+after ten silent seconds TuxWheel re-asks the wheel for its state — the same
+query the official KingSong app sends before every lock action — and only shows
+the dialog again if the wheel answers that it still needs a PIN. A wheel that
+answers nothing at all falls back to the dialog after a second window.
+Authentication does not automatically send the experimental wheel
 lock/unlock command.
 
 KingSong maximum/tilt-back speed and all three alarm thresholds use settings
