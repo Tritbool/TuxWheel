@@ -745,6 +745,13 @@
     <string name="speed_limiter_on">Speed limiter on</string>
     <string name="speed_limiter_off">Speed limiter off</string>
     <string name="speed_limiter_unavailable">Speed limiter unavailable for this wheel</string>
+    <string name="speed_limiter_blocker_not_connected">No wheel is connected.</string>
+    <string name="speed_limiter_blocker_unsupported">This wheel does not expose a usable speed-limit command.</string>
+    <string name="speed_limiter_blocker_contract">This wheel’s speed-limit command cannot be driven: %1$s</string>
+    <string name="speed_limiter_blocker_limit_out_of_range">Saved limit %1$d km/h is outside this wheel’s %2$d–%3$d km/h range. Move the slider to a new value.</string>
+    <string name="speed_limiter_blocker_no_reported_max">The wheel has not reported its own maximum speed, so there is nothing to restore when the limiter turns off. Ride for a few seconds so telemetry arrives, then try again.</string>
+    <string name="speed_limiter_blocker_kingsong_alarms">KingSong encodes the limit with its alarm speeds; those are not known yet.</string>
+    <string name="speed_limiter_blocker_no_saved_max">No maximum speed was parked, so the limiter cannot be turned off without writing an unknown speed to the wheel.</string>
     <string name="lock_wheel_confirmation">Locking disables the wheel. Only continue while the wheel is stationary.</string>
     <string name="unlock_wheel">Unlock wheel</string>
     <string name="unlock_wheel_confirmation">Unlocking reactivates the wheel. Only continue while the wheel is stationary.</string>

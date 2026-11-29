@@ -9,6 +9,43 @@ import io.github.tuxwheel.utils.Constants
 import io.github.tritbool.euc.ble.protocols.CommandType
 import io.github.tritbool.euc.ble.protocols.CommandInput
 import io.github.tritbool.euc.ble.protocols.CommandValue
+import timber.log.Timber
+
+/**
+ * Why a limiter action cannot be applied right now.
+ *
+ * The limiter used to answer every refusal with a bare `false`, which the UI rendered as
+ * "Speed limiter unavailable for this wheel". On a wheel that does support the command that
+ * message is wrong and useless: the command exists, something else is missing, and the user
+ * has no way to say which. Each refusal now names itself so it can be shown on screen and
+ * written to the events log.
+ */
+sealed interface LimiterBlocker {
+    /** No wheel to talk to. */
+    data object NotConnected : LimiterBlocker
+
+    /** The connected wheel's contract has no usable SET_SPEED_LIMIT. */
+    data object CommandUnsupported : LimiterBlocker
+
+    /** A SET_SPEED_LIMIT descriptor exists but its declared range cannot be driven. */
+    data class ContractMismatch(val detail: String) : LimiterBlocker
+
+    /** The stored limiter speed falls outside what this wheel accepts. */
+    data class StoredLimitOutOfRange(val limit: Int, val min: Int, val max: Int) : LimiterBlocker
+
+    /**
+     * The wheel never told us its own maximum, so there is nothing to park before lowering it.
+     * Reached when the tiltback/max-speed field is absent or carries the firmware's "not
+     * reported" or "disabled" sentinel rather than a speed.
+     */
+    data object WheelDoesNotReportMaxSpeed : LimiterBlocker
+
+    /** KingSong encodes the limit alongside the alarm speeds and needs all three first. */
+    data object KingsongAlarmsUnknown : LimiterBlocker
+
+    /** Disabling would have to restore a maximum that was never parked. */
+    data object NoSavedMaxSpeed : LimiterBlocker
+}
 
 /**
  * App-side speed limiter built on [CommandType.SET_SPEED_LIMIT].
@@ -23,25 +60,92 @@ object SpeedLimiter {
     const val MIN_SPEED = 1
     const val MAX_SPEED = 100
 
+    private val SPEED_UNITS = setOf("km/h", "kmh")
+
+    private fun rangeOf(state: BleSessionState): CommandInput.Range? =
+        state.commandDescriptors.firstOrNull { it.id == CommandType.SET_SPEED_LIMIT.name }
+            ?.input as? CommandInput.Range
+
+    /** The first reason [range] cannot be driven, phrased for the events log, or null if fine. */
+    private fun rangeProblem(range: CommandInput.Range): String? = when {
+        range.unit.lowercase() !in SPEED_UNITS -> "unit '${range.unit}' is not km/h"
+        range.scale != 1.0 -> "scale ${range.scale} is not 1.0"
+        range.min > range.max -> "min ${range.min} exceeds max ${range.max}"
+        range.step <= 0 -> "step ${range.step} is not positive"
+        (range.max.toLong() - range.min.toLong()) % range.step.toLong() != 0L ->
+            "range ${range.min}..${range.max} is not divisible by step ${range.step}"
+        else -> null
+    }
+
+    /**
+     * Whether this wheel can drive the limiter at all, ignoring the stored speed and the parked
+     * maximum. Kept as the contract-level gate so the slider stays reachable for a user who is
+     * about to fix an out-of-range stored limit.
+     */
+    fun contractBlocker(
+        session: BleSessionViewModel,
+        state: BleSessionState = session.sessionState.value
+    ): LimiterBlocker? {
+        if (!state.isConnected) return LimiterBlocker.NotConnected
+        val range = rangeOf(state) ?: return LimiterBlocker.CommandUnsupported
+        rangeProblem(range)?.let { return LimiterBlocker.ContractMismatch(it) }
+        if (!session.isCommandSupported(CommandType.SET_SPEED_LIMIT)) {
+            return LimiterBlocker.CommandUnsupported
+        }
+        if (state.getWheelType() == Constants.WHEEL_TYPE.KINGSONG &&
+            (reportedMaxSpeed(state) == null || state.alarm1Speed == null ||
+                state.alarm2Speed == null || state.alarm3Speed == null)
+        ) {
+            return LimiterBlocker.KingsongAlarmsUnknown
+        }
+        return null
+    }
+
+    /** Why [enable] would refuse right now, or null when it would go through. */
+    fun enableBlocker(
+        session: BleSessionViewModel,
+        config: AppConfig,
+        state: BleSessionState = session.sessionState.value
+    ): LimiterBlocker? {
+        contractBlocker(session, state)?.let { return it }
+        val limit = config.speedLimiterSpeedFor(addressOf(state))
+        if (!session.isCommandValueSupported(CommandType.SET_SPEED_LIMIT.name, CommandValue.Integer(limit))) {
+            val range = rangeOf(state)
+            return LimiterBlocker.StoredLimitOutOfRange(limit, range?.min ?: MIN_SPEED, range?.max ?: MAX_SPEED)
+        }
+        // Refuse rather than invent a maximum: the restore would push it to the wheel.
+        if (currentWheelMaxSpeed(state, config) == null) return LimiterBlocker.WheelDoesNotReportMaxSpeed
+        return null
+    }
+
+    /** Why [disable] would refuse right now, or null when it would go through. */
+    fun disableBlocker(
+        session: BleSessionViewModel,
+        config: AppConfig,
+        state: BleSessionState = session.sessionState.value
+    ): LimiterBlocker? {
+        contractBlocker(session, state)?.let { return it }
+        val saved = config.speedLimiterSavedMaxSpeedFor(addressOf(state))
+        // Nothing parked: sending it would write 0 km/h to the wheel.
+        if (saved <= 0) return LimiterBlocker.NoSavedMaxSpeed
+        if (!session.isCommandValueSupported(CommandType.SET_SPEED_LIMIT.name, CommandValue.Integer(saved))) {
+            val range = rangeOf(state)
+            return LimiterBlocker.StoredLimitOutOfRange(saved, range?.min ?: MIN_SPEED, range?.max ?: MAX_SPEED)
+        }
+        return null
+    }
+
+    /** One line identifying the wheel, so a log entry says which machine it was about. */
+    private fun describe(state: BleSessionState): String =
+        "${state.deviceManufacturer} ${state.deviceModel} fw=${state.firmwareVersion} " +
+            "addr=${state.deviceAddress} reportedMax=${reportedMaxSpeed(state)} " +
+            "tiltBack=${state.tiltBackSpeed}"
+
     /** KingSong encodes the limit together with the alarm speeds, so they must be known first. */
     fun isAvailable(
         session: BleSessionViewModel,
         state: BleSessionState = session.sessionState.value
-    ): Boolean {
-        val range = state.commandDescriptors.firstOrNull { it.id == CommandType.SET_SPEED_LIMIT.name }
-            ?.input as? CommandInput.Range
-        if (!state.isConnected || range == null ||
-            range.unit.lowercase() !in setOf("km/h", "kmh") ||
-            range.scale != 1.0 ||
-            range.min > range.max ||
-            range.step <= 0 ||
-            (range.max.toLong() - range.min.toLong()) % range.step.toLong() != 0L ||
-            !session.isCommandSupported(CommandType.SET_SPEED_LIMIT)
-        ) return false
-        if (state.getWheelType() != Constants.WHEEL_TYPE.KINGSONG) return true
-        return reportedMaxSpeed(state) != null && state.alarm1Speed != null &&
-            state.alarm2Speed != null && state.alarm3Speed != null
-    }
+    ): Boolean = contractBlocker(session, state) == null
 
     private fun addressOf(state: BleSessionState): String = state.deviceAddress.uppercase()
 
@@ -79,15 +183,23 @@ object SpeedLimiter {
         val state = session.sessionState.value
         val address = addressOf(state)
         if (config.speedLimiterEnabledFor(address)) return true
-        if (!isAvailable(session, state)) return false
-        val limit = config.speedLimiterSpeedFor(address)
-        if (!session.isCommandValueSupported(CommandType.SET_SPEED_LIMIT.name, CommandValue.Integer(limit))) {
+        val blocker = enableBlocker(session, config, state)
+        if (blocker != null) {
+            Timber.i(
+                "SpeedLimiter enable refused: %s | %s | storedLimit=%d savedMax=%d",
+                blocker, describe(state), config.speedLimiterSpeedFor(address),
+                config.speedLimiterSavedMaxSpeedFor(address)
+            )
             return false
         }
-        // Refuse rather than invent a maximum: the restore would push it to the wheel.
+        val limit = config.speedLimiterSpeedFor(address)
         val userMax = currentWheelMaxSpeed(state, config) ?: return false
         config.setSpeedLimiterSavedMaxSpeedFor(address, userMax)
         config.setSpeedLimiterEnabledFor(address, true)
+        Timber.i(
+            "SpeedLimiter enable: writing SET_SPEED_LIMIT=%d km/h, parking max=%d | %s",
+            limit, userMax, describe(state)
+        )
         session.sendCommand(CommandType.SET_SPEED_LIMIT.name, CommandValue.Integer(limit))
         return true
     }
@@ -97,15 +209,21 @@ object SpeedLimiter {
         val state = session.sessionState.value
         val address = addressOf(state)
         if (!config.speedLimiterEnabledFor(address)) return true
-        if (!isAvailable(session, state)) return false
-        val saved = config.speedLimiterSavedMaxSpeedFor(address)
-        // Nothing parked: sending it would write 0 km/h to the wheel.
-        if (saved <= 0) return false
-        if (!session.isCommandValueSupported(CommandType.SET_SPEED_LIMIT.name, CommandValue.Integer(saved))) {
+        val blocker = disableBlocker(session, config, state)
+        if (blocker != null) {
+            Timber.i(
+                "SpeedLimiter disable refused: %s | %s | savedMax=%d",
+                blocker, describe(state), config.speedLimiterSavedMaxSpeedFor(address)
+            )
             return false
         }
+        val saved = config.speedLimiterSavedMaxSpeedFor(address)
         config.wheelMaxSpeed = saved
         config.setSpeedLimiterEnabledFor(address, false)
+        Timber.i(
+            "SpeedLimiter disable: restoring SET_SPEED_LIMIT=%d km/h | %s",
+            saved, describe(state)
+        )
         session.sendCommand(CommandType.SET_SPEED_LIMIT.name, CommandValue.Integer(saved))
         return true
     }
@@ -121,12 +239,14 @@ object SpeedLimiter {
         val address = addressOf(state)
         val limit = speed
         if (!session.isCommandValueSupported(CommandType.SET_SPEED_LIMIT.name, CommandValue.Integer(limit))) {
+            Timber.i("SpeedLimiter setLimit %d rejected by contract | %s", limit, describe(state))
             return false
         }
         config.setSpeedLimiterSpeedFor(address, limit)
         if (config.speedLimiterEnabledFor(address) &&
             isAvailable(session, state)
         ) {
+            Timber.i("SpeedLimiter re-apply: writing SET_SPEED_LIMIT=%d km/h | %s", limit, describe(state))
             session.sendCommand(CommandType.SET_SPEED_LIMIT.name, CommandValue.Integer(limit))
         }
         return true

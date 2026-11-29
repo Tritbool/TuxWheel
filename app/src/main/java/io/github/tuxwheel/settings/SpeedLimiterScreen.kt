@@ -1,5 +1,6 @@
 package io.github.tuxwheel.settings
 
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
@@ -18,12 +19,34 @@ import androidx.compose.ui.res.stringResource
 import io.github.tuxwheel.AppConfig
 import io.github.tuxwheel.R
 import io.github.tuxwheel.ble.BleSessionViewModel
+import io.github.tuxwheel.feature.speedlimiter.LimiterBlocker
 import io.github.tuxwheel.feature.speedlimiter.SpeedLimiter
 import io.github.tritbool.euc.ble.protocols.CommandInput
 import io.github.tritbool.euc.ble.protocols.CommandType
 import io.github.tritbool.euc.ble.protocols.CommandValue
 import io.github.tuxwheel.utils.ThemeIconEnum
 import org.koin.compose.koinInject
+
+/**
+ * Turns a [LimiterBlocker] into the sentence the user sees. The generic "unavailable for this
+ * wheel" wording is kept only as the fallback, because on a wheel that does support the command
+ * it sends the user looking in exactly the wrong place.
+ */
+internal fun blockerText(context: Context, blocker: LimiterBlocker): String = when (blocker) {
+    LimiterBlocker.NotConnected -> context.getString(R.string.speed_limiter_blocker_not_connected)
+    LimiterBlocker.CommandUnsupported -> context.getString(R.string.speed_limiter_blocker_unsupported)
+    is LimiterBlocker.ContractMismatch ->
+        context.getString(R.string.speed_limiter_blocker_contract, blocker.detail)
+    is LimiterBlocker.StoredLimitOutOfRange -> context.getString(
+        R.string.speed_limiter_blocker_limit_out_of_range, blocker.limit, blocker.min, blocker.max
+    )
+    LimiterBlocker.WheelDoesNotReportMaxSpeed ->
+        context.getString(R.string.speed_limiter_blocker_no_reported_max)
+    LimiterBlocker.KingsongAlarmsUnknown ->
+        context.getString(R.string.speed_limiter_blocker_kingsong_alarms)
+    LimiterBlocker.NoSavedMaxSpeed ->
+        context.getString(R.string.speed_limiter_blocker_no_saved_max)
+}
 
 @Composable
 fun speedLimiterScreen(
@@ -46,6 +69,8 @@ fun speedLimiterScreen(
     var savedMaxSpeed by remember(state.deviceAddress) {
         mutableIntStateOf(appConfig.speedLimiterSavedMaxSpeedFor(state.deviceAddress))
     }
+    val blocker = if (enabled.value) SpeedLimiter.disableBlocker(viewModel, appConfig, state)
+    else SpeedLimiter.enableBlocker(viewModel, appConfig, state)
 
     Column(
         modifier = Modifier.verticalScroll(rememberScrollState())
@@ -60,10 +85,20 @@ fun speedLimiterScreen(
             val applied = if (checked) SpeedLimiter.enable(viewModel, appConfig)
                 else SpeedLimiter.disable(viewModel, appConfig)
             if (!applied) {
-                Toast.makeText(context, R.string.speed_limiter_unavailable, Toast.LENGTH_SHORT).show()
+                // Recomputed here rather than reused from composition: the switch was just
+                // flipped, so this is the reason that specific attempt was refused.
+                val reason = (
+                    if (checked) SpeedLimiter.enableBlocker(viewModel, appConfig)
+                    else SpeedLimiter.disableBlocker(viewModel, appConfig)
+                    )?.let { blockerText(context, it) }
+                    ?: context.getString(R.string.speed_limiter_unavailable)
+                Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
             }
             enabled.value = appConfig.speedLimiterEnabledFor(state.deviceAddress)
             savedMaxSpeed = appConfig.speedLimiterSavedMaxSpeedFor(state.deviceAddress)
+        }
+        blocker?.let {
+            Text(text = blockerText(context, it))
         }
         if (available && range != null) {
             if (!storedLimitAllowed) {
