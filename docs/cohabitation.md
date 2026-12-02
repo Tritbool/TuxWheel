@@ -40,6 +40,12 @@ The attach attempt runs as a background connect with a 15-second window: if the 
 cannot be joined (wheel off, or owned by another *device*), the attempt ends with the
 status-133 message below instead of retrying silently.
 
+Every phase is explicitly visible: a snackbar and a dashboard label announce the
+attach attempt ("Cohabitation : liaison à la roue en cours…"), a snackbar confirms an
+established attach ("Cohabitation active : lecture seule…"), the dashboard shows the
+"· cohabitation" badge while attached, the wheel screen shows the mode status, and a
+failed attach surfaces the message below.
+
 ## Absolute rule: read-only
 
 While attached, **TuxWheel never writes any register except the notification CCCD**

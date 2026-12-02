@@ -47,6 +47,9 @@ data class BleSessionState(
     // of this phone. Read-only telemetry; every register write except the CCCD is refused.
     val attachMode: Boolean = false,
 
+    // An attach attempt is in progress (not yet attached).
+    val isAttaching: Boolean = false,
+
     // The app owning the link dropped it while attached; the UI may offer switching
     // to a normal (link-owner) TuxWheel connection.
     val attachSwitchSuggestion: Boolean = false,

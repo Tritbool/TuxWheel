@@ -725,7 +725,9 @@ class BleSessionViewModel internal constructor(
                         if (attachStateMachine.phase == AttachSessionPhase.ATTACHING) {
                             attachStateMachine.onConnected()?.let {
                                 Timber.i("Attach mode: attached to %s in %d ms", it.address, it.durationMs)
-                                _sessionState.update { state -> state.copy(attachMode = true) }
+                                _sessionState.update { state ->
+                                    state.copy(attachMode = true, isAttaching = false)
+                                }
                             }
                         }
                         val device = client.getConnectedDevice()
@@ -1637,6 +1639,7 @@ class BleSessionViewModel internal constructor(
                         // The cohabitation badge is only shown once the attach really
                         // succeeded; while ATTACHING the dashboard keeps its normal look.
                         attachMode = false,
+                        isAttaching = true,
                         attachSwitchSuggestion = false,
                         connectionState = BLEConstants.ConnectionState.CONNECTING,
                         lastError = null,
@@ -1666,7 +1669,7 @@ class BleSessionViewModel internal constructor(
                 connectionRequested = false
                 attachStateMachine.stop()
                 restoreNormalConnectionProfile()
-                _sessionState.update { it.copy(attachMode = false) }
+                _sessionState.update { it.copy(attachMode = false, isAttaching = false) }
                 updateDisconnectedState()
                 updateError(e.message ?: "Failed to attach to $address")
             }
@@ -1714,7 +1717,7 @@ class BleSessionViewModel internal constructor(
         } catch (e: Exception) {
             Timber.w(e, "Attach mode: failed to stop reconnect retries")
         }
-        _sessionState.update { it.copy(attachMode = false) }
+        _sessionState.update { it.copy(attachMode = false, isAttaching = false) }
         updateDisconnectedState()
         updateError(getApplication<Application>().getString(R.string.attach_failed_unreachable))
     }
@@ -1739,7 +1742,12 @@ class BleSessionViewModel internal constructor(
             Timber.w(e, "Attach mode: failed to stop reconnect retries after link loss")
         }
         _sessionState.update {
-            it.copy(attachMode = false, attachSwitchSuggestion = true, isReconnecting = false)
+            it.copy(
+                attachMode = false,
+                isAttaching = false,
+                attachSwitchSuggestion = true,
+                isReconnecting = false,
+            )
         }
         updateDisconnectedState()
     }
@@ -1882,6 +1890,7 @@ class BleSessionViewModel internal constructor(
             commandContextRevision = _sessionState.value.commandContextRevision + 1,
             supportedSecurityCommands = emptySet(),
             attachSwitchSuggestion = false,
+            isAttaching = false,
         )
     }
 

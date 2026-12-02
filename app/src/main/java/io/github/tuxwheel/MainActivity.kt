@@ -232,6 +232,8 @@ class MainActivity : AppCompatActivity() {
     private var wasAutoConnecting = false
     private var startupLookupHandled = false
     private var attachSwitchOfferShown = false
+    private var wasAttaching = false
+    private var wasAttached = false
 
     private fun setConnectionState(connectionState: BLEConstants.ConnectionState) {
         when (connectionState) {
@@ -390,6 +392,23 @@ class MainActivity : AppCompatActivity() {
             lastShownError = error
         } else if (error == null) {
             lastShownError = null
+        }
+
+        // Explicit cohabitation feedback: the attach attempt and its outcome are
+        // announced so the mode is never silent or ambiguous.
+        if (state.isAttaching != wasAttaching) {
+            wasAttaching = state.isAttaching
+            if (state.isAttaching && !isPaused) {
+                showSnackBar(getString(R.string.attach_attempting), Snackbar.LENGTH_LONG)
+            }
+        } else if (state.isAttaching) {
+            wasAttaching = state.isAttaching
+        }
+        if (state.attachMode != wasAttached) {
+            wasAttached = state.attachMode
+            if (state.attachMode && !isPaused) {
+                showSnackBar(getString(R.string.attach_active_toast), Snackbar.LENGTH_LONG)
+            }
         }
 
         // The app owning the link dropped it while attached: offer to take over with a

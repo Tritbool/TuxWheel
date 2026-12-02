@@ -146,6 +146,8 @@
     <string name="remembered_wheel_not_found">Roue %1$s introuvable à proximité.</string>
     <string name="attach_wheel_title">Se lier à une roue déjà connectée par une autre app</string>
     <string name="attach_wheel_description">Cohabitation en lecture seule : gardez EUC World, DarknessBot ou l’app officielle aux commandes pendant que TuxWheel affiche la télémétrie.</string>
+    <string name="attach_attempting">Cohabitation : liaison à la roue en cours…</string>
+    <string name="attach_active_toast">Cohabitation active : lecture seule, l’app principale garde le contrôle</string>
     <string name="attach_badge">· cohabitation</string>
     <string name="attach_active_title">Mode cohabitation</string>
     <string name="attach_read_only">Mode cohabitation : lecture seule, l’app principale garde le contrôle</string>
