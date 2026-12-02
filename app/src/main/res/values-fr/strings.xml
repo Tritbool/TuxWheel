@@ -150,6 +150,7 @@
     <string name="attach_badge">· cohabitation</string>
     <string name="attach_active_title">Mode cohabitation</string>
     <string name="attach_read_only">Mode cohabitation : lecture seule, l’app principale garde le contrôle</string>
+    <string name="attach_no_data">Cohabitation : lié au lien partagé mais aucune télémétrie reçue.</string>
     <string name="attach_failed_unreachable">Roue introuvable. Elle est probablement connectée à un autre appareil (pas une autre app de CE téléphone).</string>
     <string name="attach_offer_message">%1$s n’émet pas. Se lier à elle en lecture seule si elle est déjà connectée par une autre app de ce téléphone ?</string>
     <string name="attach_peer_disconnected_title">L’app principale a fermé la connexion</string>

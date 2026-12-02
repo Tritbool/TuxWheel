@@ -428,7 +428,7 @@ class BleSessionViewModel internal constructor(
      * its single replay — a failed PIN must fall back to the manual dialog instead of looping.
      */
     private fun sendStoredPin(): Boolean {
-        if (_sessionState.value.attachMode) {
+        if (attachStateMachine.isAttachingOrAttached) {
             Timber.i("WheelAuth: stored PIN skipped, attach mode is read-only")
             return false
         }
@@ -722,9 +722,10 @@ class BleSessionViewModel internal constructor(
             override fun onConnected() {
                 viewModelScope.launch {
                     if (connectionRequested) {
-                        if (_sessionState.value.attachMode) {
+                        if (attachStateMachine.phase == AttachSessionPhase.ATTACHING) {
                             attachStateMachine.onConnected()?.let {
                                 Timber.i("Attach mode: attached to %s in %d ms", it.address, it.durationMs)
+                                _sessionState.update { state -> state.copy(attachMode = true) }
                             }
                         }
                         val device = client.getConnectedDevice()
@@ -746,7 +747,7 @@ class BleSessionViewModel internal constructor(
             override fun onDisconnected() {
                 viewModelScope.launch {
                     if (wheelLookup != null) return@launch
-                    if (_sessionState.value.attachMode) {
+                    if (attachStateMachine.isAttachingOrAttached) {
                         // An attach that never reached CONNECTED is the status-133 shape;
                         // a link that was up and then dropped was closed by the other app.
                         if (attachStateMachine.phase == AttachSessionPhase.ATTACHED) handleAttachLinkLost()
@@ -763,7 +764,7 @@ class BleSessionViewModel internal constructor(
 
             override fun onConnectionFailed(error: BLEException) {
                 viewModelScope.launch {
-                    if (_sessionState.value.attachMode) {
+                    if (attachStateMachine.isAttachingOrAttached) {
                         if (attachStateMachine.phase == AttachSessionPhase.ATTACHED) handleAttachLinkLost()
                         else handleAttachFailure(error.message)
                         return@launch
@@ -857,6 +858,15 @@ class BleSessionViewModel internal constructor(
                         return@launch
                     }
                     requestProtocolSelection(protocols)
+                }
+            }
+
+            override fun onServicesDiscovered(services: List<android.bluetooth.BluetoothGattService>) {
+                if (attachStateMachine.isAttachingOrAttached) {
+                    Timber.i(
+                        "Attach mode: %d GATT services discovered",
+                        services.size
+                    )
                 }
             }
 
@@ -1051,6 +1061,16 @@ class BleSessionViewModel internal constructor(
             delay(protocolDetectionTimeoutMs.milliseconds)
             val state = _sessionState.value
             if (protocolActive || !state.isConnected || state.lastDataTimestamp != null) {
+                return@launch
+            }
+            if (state.attachMode) {
+                // Attached to a link owned by another app, but nothing was fanned out to
+                // this client: either the wheel needs the main app's polls, or this
+                // phone's stack does not fan notifications to a second GATT client.
+                Timber.w(
+                    "Attach mode: attached but no telemetry within %d ms", protocolDetectionTimeoutMs
+                )
+                updateError(getApplication<Application>().getString(R.string.attach_no_data))
                 return@launch
             }
             Timber.w("No protocol activated %d ms after connecting", protocolDetectionTimeoutMs)
@@ -1470,7 +1490,7 @@ class BleSessionViewModel internal constructor(
             _manualDisconnects.tryEmit(
                 _sessionState.value.selectedDevice?.address ?: rawTrafficAddress
             )
-            if (_sessionState.value.attachMode) {
+            if (attachStateMachine.isAttachingOrAttached) {
                 // A deliberate detach must not be mistaken for the other app dropping the link.
                 attachStateMachine.stop()
                 _sessionState.update {
@@ -1602,7 +1622,9 @@ class BleSessionViewModel internal constructor(
                 connectionRequested = true
                 _sessionState.update {
                     it.copy(
-                        attachMode = true,
+                        // The cohabitation badge is only shown once the attach really
+                        // succeeded; while ATTACHING the dashboard keeps its normal look.
+                        attachMode = false,
                         attachSuggestion = null,
                         attachSwitchSuggestion = false,
                         connectionState = BLEConstants.ConnectionState.CONNECTING,
@@ -1960,7 +1982,7 @@ class BleSessionViewModel internal constructor(
         // app, TuxWheel never writes any register. The only write on the wire is the
         // notification CCCD written by euc_ble_library while subscribing, which is
         // harmless (and idempotent) next to the main app's own subscription.
-        if (_sessionState.value.attachMode) {
+        if (attachStateMachine.isAttachingOrAttached) {
             Timber.w("Attach mode: refused write command %s (read-only session)", commandId)
             updateError(getApplication<Application>().getString(R.string.attach_read_only))
             return
@@ -2106,7 +2128,7 @@ class BleSessionViewModel internal constructor(
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     private fun sendConnectBeepIfEnabled() {
 
-        if (_sessionState.value.attachMode) {
+        if (attachStateMachine.isAttachingOrAttached) {
             Timber.i("Attach mode: connect beep skipped, the session is read-only")
             return
         }
