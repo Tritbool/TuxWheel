@@ -86,6 +86,7 @@ object DashboardMapper {
 
         return DashboardUiState(
             isConnected = state.isConnected,
+            attachMode = state.attachMode,
             nightMode = appConfig.dayNightThemeMode,
             speedWarning = !appConfig.pwmBasedAlarms && appConfig.alarm1Speed > 0 &&
                 speedTenths >= appConfig.alarm1Speed * 10,

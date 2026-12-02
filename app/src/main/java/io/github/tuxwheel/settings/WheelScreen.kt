@@ -59,7 +59,25 @@ fun wheelScreen(
         diagnosticLogSetting(viewModel)
 
         if (!viewModel.isConnected) {
+            // Explicit cohabitation entry point: attach (read-only) to a remembered wheel
+            // that is already connected by another app of this phone.
+            val rememberedWheel = appConfig.rememberedWheels.firstOrNull()
+            if (rememberedWheel != null) {
+                clickablePref(
+                    name = stringResource(R.string.attach_wheel_title),
+                    desc = stringResource(R.string.attach_wheel_description),
+                ) {
+                    viewModel.attachToWheel(rememberedWheel.address, rememberedWheel.name)
+                }
+            }
             return@Column
+        }
+
+        if (viewModel.sessionState.value.attachMode) {
+            baseSettings(
+                name = stringResource(R.string.attach_active_title),
+                desc = stringResource(R.string.attach_read_only),
+            )
         }
 
         lockSetting(appConfig, viewModel)

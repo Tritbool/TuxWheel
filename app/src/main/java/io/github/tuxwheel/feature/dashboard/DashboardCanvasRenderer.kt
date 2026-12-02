@@ -170,8 +170,13 @@ class DashboardCanvasRenderer(private val context: Context) {
             g.inner.right - 10 * density, g.inner.bottom - 10 * density)
         paint.color = paletteContext.getColorEx(R.color.wheelview_text)
         val path = Path().apply { addArc(RectF(modelRect.left, modelRect.top, modelRect.right, modelRect.bottom), 190f, 160f) }
-        paint.textSize = fitted(modelRect.copy(bottom = modelRect.top + g.innerStroke * 1.2f), state.wheelModel) / 2
-        canvas.drawTextOnPath(state.wheelModel, path, 0f, 0f, paint)
+        // Cohabitation badge: in attach mode the alarms shown are read from a link owned
+        // by another app, so the dashboard must say so.
+        val modelLabel = if (state.attachMode) {
+            state.wheelModel + " " + context.getString(R.string.attach_badge)
+        } else state.wheelModel
+        paint.textSize = fitted(modelRect.copy(bottom = modelRect.top + g.innerStroke * 1.2f), modelLabel) / 2
+        canvas.drawTextOnPath(modelLabel, path, 0f, 0f, paint)
         if (g.blocks.isNotEmpty()) {
             val boxTextSize = fitted(g.blocks.first(), "10000 km/h", 2) * 1.2f
             state.infoBlocks.zip(g.blocks).forEach { (block, rect) ->

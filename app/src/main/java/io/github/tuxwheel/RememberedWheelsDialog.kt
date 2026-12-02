@@ -41,9 +41,10 @@ internal class RememberedWheelsDialog(
         session: StateFlow<BleSessionState>,
         onDisconnect: () -> Unit,
         onConnect: (RememberedWheel) -> Unit,
+        onAttach: (RememberedWheel) -> Unit,
         onScan: () -> Unit,
     ) {
-        fun reopen() = show(scope, session, onDisconnect, onConnect, onScan)
+        fun reopen() = show(scope, session, onDisconnect, onConnect, onAttach, onScan)
         var state = Connection.from(session.value)
         var dragging = false
         val builder = AlertDialog.Builder(context)
@@ -104,7 +105,7 @@ internal class RememberedWheelsDialog(
                 if (current.isConnected(wheel)) onDisconnect()
                 else if (!current.busy) onConnect(wheel)
             },
-            onOptions = { wheel, refresh -> showOptions(wheel, refresh) },
+            onOptions = { wheel, refresh -> showOptions(wheel, refresh, onAttach) },
         )
         list.adapter = adapter
         fun refresh() {
@@ -281,7 +282,11 @@ internal class RememberedWheelsDialog(
         context.theme.resolveAttribute(android.R.attr.selectableItemBackground, this, true)
     }.resourceId
 
-    private fun showOptions(wheel: RememberedWheel, refresh: () -> Unit) {
+    private fun showOptions(
+        wheel: RememberedWheel,
+        refresh: () -> Unit,
+        onAttach: (RememberedWheel) -> Unit,
+    ) {
         fun update(change: MutableList<RememberedWheel>.(Int) -> Unit) {
             val current = config.rememberedWheels.toMutableList()
             val index = current.indexOfFirst { it.address == wheel.address }
@@ -298,6 +303,9 @@ internal class RememberedWheelsDialog(
             if (index < wheels.lastIndex) {
                 add(R.string.wheels_move_down to { update { if (it < lastIndex) add(it + 1, removeAt(it)) } })
             }
+            add(R.string.wheels_attach to {
+                onAttach(wheel)
+            })
             add(R.string.wheels_rename to {
                 val builder = AlertDialog.Builder(context)
                 val input = EditText(builder.context).apply {

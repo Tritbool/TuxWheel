@@ -3,6 +3,7 @@ package io.github.tuxwheel.ble
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Application
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.os.Build
 import android.net.Uri
@@ -427,6 +428,10 @@ class BleSessionViewModel internal constructor(
      * its single replay — a failed PIN must fall back to the manual dialog instead of looping.
      */
     private fun sendStoredPin(): Boolean {
+        if (_sessionState.value.attachMode) {
+            Timber.i("WheelAuth: stored PIN skipped, attach mode is read-only")
+            return false
+        }
         val address = _sessionState.value.deviceAddress
         if (address.isBlank()) {
             Timber.i("WheelAuth: stored PIN skipped, no device address yet")
@@ -696,6 +701,11 @@ class BleSessionViewModel internal constructor(
     private var connectionRequested = false
     private var wheelToRemember: EUCDevice? = null
 
+    // ── Cohabitation (attach) session ──
+    internal val attachStateMachine = AttachSessionStateMachine()
+    private var lastAttachAddress: String = ""
+    private var lastAttachName: String = ""
+
     init {
         Timber.i("BleSessionViewModel initialized - REPLACES WheelData")
         startRidingTimerControl()
@@ -712,6 +722,11 @@ class BleSessionViewModel internal constructor(
             override fun onConnected() {
                 viewModelScope.launch {
                     if (connectionRequested) {
+                        if (_sessionState.value.attachMode) {
+                            attachStateMachine.onConnected()?.let {
+                                Timber.i("Attach mode: attached to %s in %d ms", it.address, it.durationMs)
+                            }
+                        }
                         val device = client.getConnectedDevice()
                         val target = wheelToRemember
                         if (target != null) {
@@ -731,6 +746,13 @@ class BleSessionViewModel internal constructor(
             override fun onDisconnected() {
                 viewModelScope.launch {
                     if (wheelLookup != null) return@launch
+                    if (_sessionState.value.attachMode) {
+                        // An attach that never reached CONNECTED is the status-133 shape;
+                        // a link that was up and then dropped was closed by the other app.
+                        if (attachStateMachine.phase == AttachSessionPhase.ATTACHED) handleAttachLinkLost()
+                        else handleAttachFailure()
+                        return@launch
+                    }
                     // The client retains the target on link loss, but clears it on a
                     // deliberate disconnect (including some protocol setup failures).
                     connectionRequested = connectionRequested && client.getConnectedDevice() != null
@@ -741,6 +763,11 @@ class BleSessionViewModel internal constructor(
 
             override fun onConnectionFailed(error: BLEException) {
                 viewModelScope.launch {
+                    if (_sessionState.value.attachMode) {
+                        if (attachStateMachine.phase == AttachSessionPhase.ATTACHED) handleAttachLinkLost()
+                        else handleAttachFailure()
+                        return@launch
+                    }
                     connectionRequested = false
                     wheelToRemember = null
                     updateDisconnectedState()
@@ -1443,6 +1470,13 @@ class BleSessionViewModel internal constructor(
             _manualDisconnects.tryEmit(
                 _sessionState.value.selectedDevice?.address ?: rawTrafficAddress
             )
+            if (_sessionState.value.attachMode) {
+                // A deliberate detach must not be mistaken for the other app dropping the link.
+                attachStateMachine.stop()
+                _sessionState.update {
+                    it.copy(attachMode = false, attachSwitchSuggestion = false)
+                }
+            }
         }
         viewModelScope.launch {
             if (wheelLookup != null) {
@@ -1518,6 +1552,154 @@ class BleSessionViewModel internal constructor(
         }
     }
 
+    // ========== COHABITATION (ATTACH) MODE ==========
+
+    /**
+     * Attaches to a wheel already connected by another app of this phone, sharing its
+     * ACL link: no scan, no advertising, and strictly read-only telemetry. The connect
+     * path is the library's regular one (only the BluetoothDevice comes from the
+     * remembered address instead of a scan result), so the downstream telemetry flow is
+     * unchanged. While attached, every register write except the notification CCCD is
+     * refused.
+     */
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
+    fun attachToWheel(mac: String, name: String = "") {
+        viewModelScope.launch {
+            if (connectionRequested) return@launch
+            finishWheelLookup()
+            if (manualScanRequested) {
+                manualScanRequested = false
+                handedOffLookup = null
+                stopClientScan()
+            }
+            val address = RememberedWheel.normalizeAddress(mac) ?: mac
+            val adapter = BluetoothAdapter.getDefaultAdapter()
+            if (adapter == null) {
+                updateError(getApplication<Application>().getString(R.string.bluetooth_required))
+                return@launch
+            }
+            val remoteDevice = try {
+                adapter.getRemoteDevice(address)
+            } catch (e: IllegalArgumentException) {
+                null
+            }
+            if (remoteDevice == null) {
+                updateError(getApplication<Application>().getString(
+                    R.string.remembered_wheel_not_found, address))
+                return@launch
+            }
+            val targetName = name.ifBlank {
+                appConfig.rememberedWheels
+                    .firstOrNull { it.address.equals(address, ignoreCase = true) }?.name.orEmpty()
+            }
+            try {
+                prepareForConnection()
+                attachStateMachine.startAttach(address)
+                lastAttachAddress = address
+                lastAttachName = targetName
+                rawTrafficAddress = address
+                rawTraffic.start()
+                connectionRequested = true
+                _sessionState.update {
+                    it.copy(
+                        attachMode = true,
+                        attachSuggestion = null,
+                        attachSwitchSuggestion = false,
+                        connectionState = BLEConstants.ConnectionState.CONNECTING,
+                        lastError = null,
+                    )
+                }
+                val client = _eucBleClient
+                val rememberedProtocol = appConfig.rememberedWheels
+                    .firstOrNull { it.address.equals(address, ignoreCase = true) }?.protocolId.orEmpty()
+                if (rememberedProtocol.isNotBlank()) forceProtocol(rememberedProtocol)
+                else client.clearForcedProtocol()
+                if (client.getProtocolSelectionMode() != ProtocolSelectionMode.FORCED) {
+                    client.setProtocolSelectionMode(ProtocolSelectionMode.AUTO_WITH_MANUAL_FALLBACK)
+                }
+                client.connectExternalDevice(remoteDevice, targetName)
+                Timber.i("Attach mode: connecting to remembered device %s (read-only)", address)
+            } catch (e: Exception) {
+                connectionRequested = false
+                attachStateMachine.stop()
+                _sessionState.update { it.copy(attachMode = false) }
+                updateDisconnectedState()
+                updateError(e.message ?: "Failed to attach to $address")
+            }
+        }
+    }
+
+    /** Clears a pending attach offer raised after a scan found no advertising wheel. */
+    fun dismissAttachSuggestion() {
+        _sessionState.update { it.copy(attachSuggestion = null) }
+    }
+
+    /** Declines the offer to take over a wheel whose link was dropped by the other app. */
+    fun dismissAttachSwitchSuggestion() {
+        _sessionState.update { it.copy(attachSwitchSuggestion = false) }
+    }
+
+    /**
+     * Falls back from a lost attach session to a normal (link-owner) TuxWheel
+     * connection towards the same wheel.
+     */
+    @RequiresPermission(allOf = [Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT])
+    fun connectNormallyAfterAttach() {
+        val address = lastAttachAddress
+        val name = lastAttachName
+        viewModelScope.launch {
+            _sessionState.update { it.copy(attachSwitchSuggestion = false) }
+            if (address.isBlank()) return@launch
+            connectToRememberedWheel(address, name)
+        }
+    }
+
+    /**
+     * The attach attempt died before the link came up: the status-133 shape. The wheel is
+     * not advertising and is not sharing a link with this phone, i.e. it is connected to
+     * another *device*. Stops the library's reconnect retries and tells the user.
+     */
+    private fun handleAttachFailure() {
+        attachStateMachine.onFailure()?.let {
+            Timber.i("Attach mode: attach to %s failed after %d ms (status 133 shape)", it.address, it.durationMs)
+        }
+        connectionRequested = false
+        wheelToRemember = null
+        try {
+            // Cancel the library's reconnect loop; the wheel cannot be attached from here.
+            _eucBleClient.disconnect()
+        } catch (e: Exception) {
+            Timber.w(e, "Attach mode: failed to stop reconnect retries")
+        }
+        _sessionState.update { it.copy(attachMode = false) }
+        updateDisconnectedState()
+        updateError(getApplication<Application>().getString(R.string.attach_failed_unreachable))
+    }
+
+    /**
+     * The app owning the link disconnected the wheel while attached. Offers to take over
+     * with a normal TuxWheel connection.
+     */
+    private fun handleAttachLinkLost() {
+        attachStateMachine.onLinkLost()?.let {
+            Timber.i(
+                "Attach mode: %s detached by the main app after %d ms",
+                it.address, it.attachedMs
+            )
+        }
+        connectionRequested = false
+        wheelToRemember = null
+        try {
+            _eucBleClient.disconnect()
+        } catch (e: Exception) {
+            Timber.w(e, "Attach mode: failed to stop reconnect retries after link loss")
+        }
+        _sessionState.update {
+            it.copy(attachMode = false, attachSwitchSuggestion = true, isReconnecting = false)
+        }
+        updateDisconnectedState()
+    }
+
     @RequiresPermission(Manifest.permission.BLUETOOTH_SCAN)
     private fun startWheelLookup(
         wheels: List<RememberedWheel>,
@@ -1577,7 +1759,13 @@ class BleSessionViewModel internal constructor(
             )
         } else {
             _sessionState.update {
-                it.copy(connectionState = BLEConstants.ConnectionState.DISCONNECTED, isScanning = false)
+                it.copy(
+                    connectionState = BLEConstants.ConnectionState.DISCONNECTED,
+                    isScanning = false,
+                    // The remembered address exists but the wheel is not advertising:
+                    // it may be connected already, so offer a read-only attach.
+                    attachSuggestion = if (error == null) lookup.wheels.firstOrNull()?.address else null,
+                )
             }
             val message = error ?: when {
                 !stopped && device != null -> "Failed to stop scan"
@@ -1652,6 +1840,8 @@ class BleSessionViewModel internal constructor(
             commandDescriptors = emptyList(),
             commandContextRevision = _sessionState.value.commandContextRevision + 1,
             supportedSecurityCommands = emptySet(),
+            attachSuggestion = null,
+            attachSwitchSuggestion = false,
         )
     }
 
@@ -1760,6 +1950,15 @@ class BleSessionViewModel internal constructor(
 
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     fun sendCommand(commandId: String, value: CommandValue = CommandValue.None) {
+        // ABSOLUTE RULE of cohabitation mode: while attached to a link owned by another
+        // app, TuxWheel never writes any register. The only write on the wire is the
+        // notification CCCD written by euc_ble_library while subscribing, which is
+        // harmless (and idempotent) next to the main app's own subscription.
+        if (_sessionState.value.attachMode) {
+            Timber.w("Attach mode: refused write command %s (read-only session)", commandId)
+            updateError(getApplication<Application>().getString(R.string.attach_read_only))
+            return
+        }
         _eucBleClient.sendCommand(commandId, value)
     }
 
@@ -1901,6 +2100,10 @@ class BleSessionViewModel internal constructor(
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     private fun sendConnectBeepIfEnabled() {
 
+        if (_sessionState.value.attachMode) {
+            Timber.i("Attach mode: connect beep skipped, the session is read-only")
+            return
+        }
         if (isCommandSupported(CommandType.BEEP)) {
             Timber.i(
                 "Beeping at connect time"

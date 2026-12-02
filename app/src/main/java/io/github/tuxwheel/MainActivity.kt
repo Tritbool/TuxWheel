@@ -231,6 +231,8 @@ class MainActivity : AppCompatActivity() {
     private var wasReconnecting = false
     private var wasAutoConnecting = false
     private var startupLookupHandled = false
+    private var lastAttachSuggestion: String? = null
+    private var attachSwitchOfferShown = false
 
     private fun setConnectionState(connectionState: BLEConstants.ConnectionState) {
         when (connectionState) {
@@ -388,6 +390,63 @@ class MainActivity : AppCompatActivity() {
         } else if (error == null) {
             lastShownError = null
         }
+
+        // A scan found the remembered wheel's address but no advertisement: offer the
+        // read-only cohabitation (attach) mode if another app already owns the link.
+        val attachSuggestion = state.attachSuggestion
+        if (attachSuggestion != null && attachSuggestion != lastAttachSuggestion && !isPaused) {
+            lastAttachSuggestion = attachSuggestion
+            showAttachSuggestionDialog(attachSuggestion)
+        } else if (attachSuggestion == null) {
+            lastAttachSuggestion = null
+        }
+
+        // The app owning the link dropped it while attached: offer to take over with a
+        // normal TuxWheel connection.
+        if (state.attachSwitchSuggestion && !attachSwitchOfferShown && !isPaused) {
+            attachSwitchOfferShown = true
+            showAttachSwitchDialog()
+        } else if (!state.attachSwitchSuggestion) {
+            attachSwitchOfferShown = false
+        }
+    }
+
+    /** Offers a read-only attach towards [address] (wheel not advertising, maybe connected by another app). */
+    @Suppress("MissingPermission")
+    private fun showAttachSuggestionDialog(address: String) {
+        val wheel = appConfig.rememberedWheels
+            .firstOrNull { it.address.equals(address, ignoreCase = true) }
+        val displayName = wheel?.displayName ?: address
+        AlertDialog.Builder(this, R.style.OriginalTheme_Dialog_Alert)
+            .setTitle(R.string.attach_wheel_title)
+            .setMessage(getString(R.string.attach_offer_message, displayName))
+            .setPositiveButton(R.string.attach_wheel_positive) { _, _ ->
+                viewModel.dismissAttachSuggestion()
+                if (checkBlePermissions(this, RESULT_REQUEST_PERMISSIONS_BT)) {
+                    viewModel.clearForcedProtocol()
+                    viewModel.attachToWheel(address, wheel?.name.orEmpty())
+                }
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> viewModel.dismissAttachSuggestion() }
+            .setOnDismissListener { viewModel.dismissAttachSuggestion() }
+            .show()
+    }
+
+    /** Offers switching from a lost attach session to a normal connection. */
+    @Suppress("MissingPermission")
+    private fun showAttachSwitchDialog() {
+        AlertDialog.Builder(this, R.style.OriginalTheme_Dialog_Alert)
+            .setTitle(R.string.attach_peer_disconnected_title)
+            .setMessage(R.string.attach_peer_disconnected_message)
+            .setPositiveButton(R.string.attach_switch_normal) { _, _ ->
+                viewModel.dismissAttachSwitchSuggestion()
+                if (checkBlePermissions(this, RESULT_REQUEST_PERMISSIONS_BT)) {
+                    viewModel.connectNormallyAfterAttach()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> viewModel.dismissAttachSwitchSuggestion() }
+            .setOnDismissListener { viewModel.dismissAttachSwitchSuggestion() }
+            .show()
     }
 
     @Suppress("MissingPermission")
@@ -1072,6 +1131,12 @@ class MainActivity : AppCompatActivity() {
                 if (checkBlePermissions(this, RESULT_REQUEST_PERMISSIONS_BT)) {
                     viewModel.clearForcedProtocol()
                     viewModel.connectToRememberedWheel(wheel.address, wheel.name)
+                }
+            },
+            onAttach = { wheel ->
+                if (checkBlePermissions(this, RESULT_REQUEST_PERMISSIONS_BT)) {
+                    viewModel.clearForcedProtocol()
+                    viewModel.attachToWheel(wheel.address, wheel.name)
                 }
             },
             onScan = ::startScanActivity,
