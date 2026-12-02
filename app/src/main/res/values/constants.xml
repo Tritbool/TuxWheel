@@ -179,6 +179,7 @@
     <string name="miband_mode" translatable="false">miband_mode</string>
     <string name="miband_fixrs_enable" translatable="false">miband_fixrs_enable</string>
     <string name="auto_watch" translatable="false">auto_watch</string>
+    <string name="cohabitation_mode" translatable="false">cohabitation_mode</string>
     <string name="use_eng_title" translatable="false">English</string>
     <string name="use_eng_description" translatable="false">Use English language instead of Android system language</string>
 </resources>

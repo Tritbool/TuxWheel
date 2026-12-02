@@ -29,8 +29,11 @@ Implementation: the attach lifecycle lives in
 
 ## How it is activated
 
-The mode is **strictly explicit** — it is never proposed automatically at startup or
-after a failed scan. Attach from:
+The mode is **strictly opt-in** — disabled by default, never proposed automatically at
+startup or after a failed scan. It must first be enabled in the general settings
+(*Settings → "Mode cohabitation (liaison en lecture seule)"*, the share/transfer icon).
+While the setting is off, no attach entry point is shown and `attachToWheel` refuses to
+run. Once enabled, attach from:
 
 1. `My wheels` → wheel options → *Se lier (lecture seule)*, or
 2. the wheel screen (*Se lier à une roue déjà connectée par une autre app*) when no

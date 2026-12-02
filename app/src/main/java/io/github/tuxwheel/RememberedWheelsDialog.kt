@@ -303,9 +303,11 @@ internal class RememberedWheelsDialog(
             if (index < wheels.lastIndex) {
                 add(R.string.wheels_move_down to { update { if (it < lastIndex) add(it + 1, removeAt(it)) } })
             }
-            add(R.string.wheels_attach to {
-                onAttach(wheel)
-            })
+            if (config.cohabitationModeEnabled) {
+                add(R.string.wheels_attach to {
+                    onAttach(wheel)
+                })
+            }
             add(R.string.wheels_rename to {
                 val builder = AlertDialog.Builder(context)
                 val input = EditText(builder.context).apply {

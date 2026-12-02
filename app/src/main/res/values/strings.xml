@@ -150,6 +150,7 @@
     <string name="attach_wheel_description">Read-only cohabitation: keep riding with EUC World, DarknessBot or the OEM app in control while TuxWheel displays the telemetry.</string>
     <string name="attach_attempting">Cohabitation: attaching to the wheel…</string>
     <string name="attach_active_toast">Cohabitation active: read-only, the main app keeps control</string>
+    <string name="attach_mode_setting_title">Cohabitation mode (read-only attach)</string>
     <string name="attach_badge">· cohabitation</string>
     <string name="attach_active_title">Cohabitation mode</string>
     <string name="attach_read_only">Cohabitation mode: read-only, the main app keeps control</string>

@@ -69,7 +69,7 @@ fun wheelScreen(
                 )
             }
             val rememberedWheel = appConfig.rememberedWheels.firstOrNull()
-            if (rememberedWheel != null) {
+            if (rememberedWheel != null && appConfig.cohabitationModeEnabled) {
                 clickablePref(
                     name = stringResource(R.string.attach_wheel_title),
                     desc = stringResource(R.string.attach_wheel_description),

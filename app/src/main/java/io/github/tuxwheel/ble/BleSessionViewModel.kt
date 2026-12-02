@@ -1599,6 +1599,10 @@ class BleSessionViewModel internal constructor(
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     fun attachToWheel(mac: String, name: String = "") {
         viewModelScope.launch {
+            if (!appConfig.cohabitationModeEnabled) {
+                Timber.w("Attach mode: refused, the cohabitation setting is disabled")
+                return@launch
+            }
             if (connectionRequested) return@launch
             finishWheelLookup()
             if (manualScanRequested) {
