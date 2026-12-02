@@ -148,13 +148,11 @@
     <string name="remembered_wheel_not_found">Wheel %1$s not found nearby.</string>
     <string name="attach_wheel_title">Attach to a wheel connected by another app</string>
     <string name="attach_wheel_description">Read-only cohabitation: keep riding with EUC World, DarknessBot or the OEM app in control while TuxWheel displays the telemetry.</string>
-    <string name="attach_wheel_positive">Attach (read-only)</string>
     <string name="attach_badge">· cohabitation</string>
     <string name="attach_active_title">Cohabitation mode</string>
     <string name="attach_read_only">Cohabitation mode: read-only, the main app keeps control</string>
     <string name="attach_no_data">Cohabitation: attached to the shared link but no telemetry was received.</string>
     <string name="attach_failed_unreachable">Wheel not reachable. It is probably connected to another device (not another app of this phone).</string>
-    <string name="attach_offer_message">%1$s is not advertising. Attach to it in read-only mode if it is already connected by another app of this phone?</string>
     <string name="attach_peer_disconnected_title">The main app closed the connection</string>
     <string name="attach_peer_disconnected_message">The link shared with the other app was closed. Take over the wheel with a normal TuxWheel connection?</string>
     <string name="attach_switch_normal">Connect normally</string>

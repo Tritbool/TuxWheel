@@ -8,9 +8,11 @@ that app. This is the "attach" / cohabitation mode.
 
 - On Android, the BLE stack maintains **one single ACL link per peripheral**, shared by
   every app on the phone. If another app already owns the link, a
-  `connectGatt(context, autoConnect = false, callback)` towards the remembered MAC
-  address **attaches** this client to the existing link. No advertising is needed and
-  the wheel sees nothing.
+  `connectGatt` towards the remembered MAC address **attaches** this client to the
+  existing link. The attach uses a **background connect** (`autoConnect = true`, see
+  `EucBleClient.setConnectInBackground`): a direct connect needs the peripheral to
+  advertise, which a wheel connected to another app typically does not. No advertising
+  is needed and the wheel sees nothing.
 - Characteristic **notifications are fanned out** by the stack to every subscribed
   client, so TuxWheel receives the same telemetry frames through the regular
   [euc_ble_library](https://github.com/Tritbool/euc_ble_library) pipeline. Only the
@@ -25,14 +27,18 @@ Implementation: the attach lifecycle lives in
 `io.github.tuxwheel.ble.AttachSessionStateMachine` (pure state machine, unit-tested);
 `BleSessionViewModel.attachToWheel` wires it to the connection layer.
 
-## How it is triggered
+## How it is activated
 
-1. **Automatically proposed**: when a lookup for a remembered wheel finds no
-   advertisement but the address is known, the app offers to attach (dialog). This
-   covers "the wheel is connected to another app of this phone, so it does not
-   advertise".
-2. **Explicitly**: from `My wheels` → wheel options → *Attach (read-only)*, or from the
-   wheel screen (*Se lier à une roue déjà connectée par une autre app*).
+The mode is **strictly explicit** — it is never proposed automatically at startup or
+after a failed scan. Attach from:
+
+1. `My wheels` → wheel options → *Se lier (lecture seule)*, or
+2. the wheel screen (*Se lier à une roue déjà connectée par une autre app*) when no
+   wheel is connected.
+
+The attach attempt runs as a background connect with a 15-second window: if the link
+cannot be joined (wheel off, or owned by another *device*), the attempt ends with the
+status-133 message below instead of retrying silently.
 
 ## Absolute rule: read-only
 

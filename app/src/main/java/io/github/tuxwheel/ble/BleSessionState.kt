@@ -47,10 +47,6 @@ data class BleSessionState(
     // of this phone. Read-only telemetry; every register write except the CCCD is refused.
     val attachMode: Boolean = false,
 
-    // Address of a remembered wheel that a scan failed to find; the UI may offer an
-    // attach if the wheel is already connected by another app.
-    val attachSuggestion: String? = null,
-
     // The app owning the link dropped it while attached; the UI may offer switching
     // to a normal (link-owner) TuxWheel connection.
     val attachSwitchSuggestion: Boolean = false,

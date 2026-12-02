@@ -1493,6 +1493,7 @@ class BleSessionViewModel internal constructor(
             if (attachStateMachine.isAttachingOrAttached) {
                 // A deliberate detach must not be mistaken for the other app dropping the link.
                 attachStateMachine.stop()
+                restoreNormalConnectionProfile()
                 _sessionState.update {
                     it.copy(attachMode = false, attachSwitchSuggestion = false)
                 }
@@ -1582,6 +1583,17 @@ class BleSessionViewModel internal constructor(
      * unchanged. While attached, every register write except the notification CCCD is
      * refused.
      */
+    /** Restores the connection profile used by normal (link-owner) connections. */
+    private fun restoreNormalConnectionProfile() {
+        try {
+            _eucBleClient.setConnectInBackground(false)
+            _eucBleClient.setAutoReconnect(true)
+            _eucBleClient.setConnectionTimeout(BLEConstants.DEFAULT_CONNECTION_TIMEOUT_MS)
+        } catch (e: Exception) {
+            Timber.w(e, "Attach mode: failed to restore the normal connection profile")
+        }
+    }
+
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     fun attachToWheel(mac: String, name: String = "") {
         viewModelScope.launch {
@@ -1625,7 +1637,6 @@ class BleSessionViewModel internal constructor(
                         // The cohabitation badge is only shown once the attach really
                         // succeeded; while ATTACHING the dashboard keeps its normal look.
                         attachMode = false,
-                        attachSuggestion = null,
                         attachSwitchSuggestion = false,
                         connectionState = BLEConstants.ConnectionState.CONNECTING,
                         lastError = null,
@@ -1640,23 +1651,26 @@ class BleSessionViewModel internal constructor(
                     client.setProtocolSelectionMode(ProtocolSelectionMode.AUTO_WITH_MANUAL_FALLBACK)
                 }
                 Timber.i(
-                    "Attach mode: attaching to %s (name=%s, protocol=%s, read-only)",
+                    "Attach mode: attaching to %s (name=%s, protocol=%s, read-only, background connect)",
                     address, targetName.ifBlank { "<unknown>" }, rememberedProtocol.ifBlank { "auto" }
                 )
+                // Background (auto) connect is the only reliable way to join an ACL link
+                // already owned by another app of this phone: a direct connect needs the
+                // peripheral to advertise. No auto-reconnect: a failed attach must surface
+                // immediately instead of silently retrying.
+                client.setConnectInBackground(true)
+                client.setAutoReconnect(false)
+                client.setConnectionTimeout(ATTACH_CONNECTION_TIMEOUT_MS)
                 client.connectExternalDevice(remoteDevice, targetName)
             } catch (e: Exception) {
                 connectionRequested = false
                 attachStateMachine.stop()
+                restoreNormalConnectionProfile()
                 _sessionState.update { it.copy(attachMode = false) }
                 updateDisconnectedState()
                 updateError(e.message ?: "Failed to attach to $address")
             }
         }
-    }
-
-    /** Clears a pending attach offer raised after a scan found no advertising wheel. */
-    fun dismissAttachSuggestion() {
-        _sessionState.update { it.copy(attachSuggestion = null) }
     }
 
     /** Declines the offer to take over a wheel whose link was dropped by the other app. */
@@ -1691,6 +1705,7 @@ class BleSessionViewModel internal constructor(
                 it.address, it.durationMs, underlyingReason ?: "link lost before CONNECTED"
             )
         }
+        restoreNormalConnectionProfile()
         connectionRequested = false
         wheelToRemember = null
         try {
@@ -1715,6 +1730,7 @@ class BleSessionViewModel internal constructor(
                 it.address, it.attachedMs
             )
         }
+        restoreNormalConnectionProfile()
         connectionRequested = false
         wheelToRemember = null
         try {
@@ -1790,9 +1806,6 @@ class BleSessionViewModel internal constructor(
                 it.copy(
                     connectionState = BLEConstants.ConnectionState.DISCONNECTED,
                     isScanning = false,
-                    // The remembered address exists but the wheel is not advertising:
-                    // it may be connected already, so offer a read-only attach.
-                    attachSuggestion = if (error == null) lookup.wheels.firstOrNull()?.address else null,
                 )
             }
             val message = error ?: when {
@@ -1868,7 +1881,6 @@ class BleSessionViewModel internal constructor(
             commandDescriptors = emptyList(),
             commandContextRevision = _sessionState.value.commandContextRevision + 1,
             supportedSecurityCommands = emptySet(),
-            attachSuggestion = null,
             attachSwitchSuggestion = false,
         )
     }
@@ -2423,6 +2435,9 @@ class BleSessionViewModel internal constructor(
     }
 
     companion object {
+        /** Background-connect attach window before reporting the status-133 shape. */
+        private const val ATTACH_CONNECTION_TIMEOUT_MS = 15_000L
+
         private const val TAG = "BleSessionViewModel"
     }
 }
