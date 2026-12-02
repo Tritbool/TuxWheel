@@ -60,7 +60,7 @@ class AttachSessionStateMachine(private val now: () -> Long = { System.currentTi
      * Begins an attach attempt towards [target]. Refused while another attach attempt is
      * already running; restarting after a failure or a peer detach is allowed.
      */
-    fun startAttach(target: String): AttachSessionEvent? {
+    fun startAttach(target: String): AttachSessionEvent.AttachStarted? {
         if (isAttachingOrAttached) return null
         phase = AttachSessionPhase.ATTACHING
         address = target
@@ -72,7 +72,7 @@ class AttachSessionStateMachine(private val now: () -> Long = { System.currentTi
      * The stack reported STATE_CONNECTED: this client is attached to the existing link.
      * Only valid while ATTACHING.
      */
-    fun onConnected(): AttachSessionEvent? {
+    fun onConnected(): AttachSessionEvent.Attached? {
         if (phase != AttachSessionPhase.ATTACHING) return null
         attachedAt = now()
         phase = AttachSessionPhase.ATTACHED
@@ -83,7 +83,7 @@ class AttachSessionStateMachine(private val now: () -> Long = { System.currentTi
      * The link went down while attached. In cohabitation this means the other app
      * dropped the wheel, so the UI can offer to take over with a normal connection.
      */
-    fun onLinkLost(): AttachSessionEvent? {
+    fun onLinkLost(): AttachSessionEvent.DetachedByPeer? {
         if (phase != AttachSessionPhase.ATTACHED) return null
         val target = address.orEmpty()
         val event = AttachSessionEvent.DetachedByPeer(target, now() - attachedAt)
@@ -96,7 +96,7 @@ class AttachSessionStateMachine(private val now: () -> Long = { System.currentTi
      * the wheel is not advertising and cannot be attached from this phone because it is
      * owned by another *device* (another app of this phone would share the same link).
      */
-    fun onFailure(): AttachSessionEvent? {
+    fun onFailure(): AttachSessionEvent.AttachFailed? {
         if (phase != AttachSessionPhase.ATTACHING) return null
         val target = address.orEmpty()
         val event = AttachSessionEvent.AttachFailed(target, now() - startedAt)
@@ -108,7 +108,7 @@ class AttachSessionStateMachine(private val now: () -> Long = { System.currentTi
      * Clears the attach session, e.g. before falling back to a normal TuxWheel
      * connection or after a user-initiated detach. Idempotent.
      */
-    fun stop(): AttachSessionEvent? {
+    fun stop(): AttachSessionEvent.Stopped? {
         val target = address
         phase = AttachSessionPhase.IDLE
         address = null
