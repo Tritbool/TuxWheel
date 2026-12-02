@@ -312,7 +312,9 @@ class MainActivity : AppCompatActivity() {
 
                 else -> {}
             }
-            notifications.update()
+            // Connection changes must be reflected immediately, bypassing the
+            // telemetry-driven re-post throttling.
+            notifications.update(force = true)
         }
         when {
             state.isConnected -> {
@@ -1189,12 +1191,12 @@ class MainActivity : AppCompatActivity() {
             when (intent.action) {
                 Constants.NOTIFICATION_BUTTON_CONNECTION -> {
                     toggleConnectToWheel()
-                    notifications.update()
+                    notifications.update(force = true)
                 }
 
                 Constants.NOTIFICATION_BUTTON_LOGGING -> {
                     toggleLogging()
-                    notifications.update()
+                    notifications.update(force = true)
                 }
 
                 Constants.NOTIFICATION_BUTTON_BEEP -> playBeep()
@@ -1206,7 +1208,7 @@ class MainActivity : AppCompatActivity() {
                         showSnackBar("${getString(R.string.started_logging)} $path")
                     }
                     setMenuIconStates()
-                    notifications.update()
+                    notifications.update(force = true)
                     if (!isRunning && !onDestroyProcess) {
                         pagerAdapter.updatePageOfTrips()
                     }

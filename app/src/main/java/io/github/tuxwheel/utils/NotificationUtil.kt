@@ -32,6 +32,18 @@ class NotificationUtil(private val context: Context) : KoinComponent {
         private set
     var alarmText: String = ""
 
+    // Re-posting the RemoteViews on every telemetry frame makes the notification shelf
+    // rebind while the user taps, so button presses get swallowed. The notification is
+    // therefore re-posted only when its visible content changes, and at most once per
+    // second while the displayed values (speed, ride time, ...) move.
+    private var lastPostedSignature: String? = null
+    private var lastPostedAtMs: Long = 0L
+    private var pendingSignature: String? = null
+
+    companion object {
+        private const val MIN_REPOST_INTERVAL_MS = 1_000L
+    }
+
     init {
         builder = NotificationCompat.Builder(
             context,
@@ -90,9 +102,13 @@ class NotificationUtil(private val context: Context) : KoinComponent {
                 if (buttonSettings.contains(context.getString(it.second))) View.VISIBLE
                 else View.GONE
             )
+            // Explicit package: some OEM stacks drop implicit broadcast PendingIntents
+            // to dynamically registered receivers.
             notificationView.setOnClickPendingIntent(
                 it.first,
-                PendingIntent.getBroadcast(context, 0, Intent(it.third), intentFlag)
+                PendingIntent.getBroadcast(
+                    context, 0, Intent(it.third).setPackage(context.packageName), intentFlag
+                )
             )
         }
 
@@ -110,13 +126,24 @@ class NotificationUtil(private val context: Context) : KoinComponent {
             context.getString(R.string.notifications_actions_text)
         )
         if (connectionState == BLEConstants.ConnectionState.CONNECTED || distance + temperature + batteryLevel + speed > 0) {
-            notificationView.setTextViewText(
-                R.id.text_message,
+            val messageText =
                 context.getString(R.string.notification_text, speed, batteryLevel, temperature, distance)
-            )
+            notificationView.setTextViewText(R.id.text_message, messageText)
             notificationView.setTextViewText(R.id.text_title, "$title - $titleRide")
+            pendingSignature = listOf(
+                notificationMessageId, customText, alarmText, connectionState.name,
+                LoggingService.isInstanceCreated().toString(),
+                buttonSettings.joinToString(","),
+                messageText, "$title - $titleRide", titleRide,
+            ).joinToString("|")
         } else {
             notificationView.setTextViewText(R.id.text_title, title)
+            pendingSignature = listOf(
+                notificationMessageId, customText, alarmText, connectionState.name,
+                LoggingService.isInstanceCreated().toString(),
+                buttonSettings.joinToString(","),
+                title,
+            ).joinToString("|")
         }
         notificationView.setImageViewResource(
             R.id.ib_connection,
@@ -160,12 +187,19 @@ class NotificationUtil(private val context: Context) : KoinComponent {
     }
 
     @SuppressLint("MissingPermission")
-    fun update() {
+    fun update(force: Boolean = false) {
         notification = build()
-        if (buildIsSucceed) {
-            with(NotificationManagerCompat.from(context)) {
-                notify(Constants.MAIN_NOTIFICATION_ID, notification!!)
-            }
+        if (!buildIsSucceed) return
+        // Always refresh the built notification object (foreground services reuse it),
+        // but only re-post to the shelf when something visible changed or was forced.
+        val signature = pendingSignature
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!force && signature != null && signature == lastPostedSignature) return
+        if (!force && now - lastPostedAtMs < MIN_REPOST_INTERVAL_MS) return
+        lastPostedSignature = signature
+        lastPostedAtMs = now
+        with(NotificationManagerCompat.from(context)) {
+            notify(Constants.MAIN_NOTIFICATION_ID, notification!!)
         }
     }
 
