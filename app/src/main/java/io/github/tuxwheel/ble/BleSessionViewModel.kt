@@ -765,7 +765,7 @@ class BleSessionViewModel internal constructor(
                 viewModelScope.launch {
                     if (_sessionState.value.attachMode) {
                         if (attachStateMachine.phase == AttachSessionPhase.ATTACHED) handleAttachLinkLost()
-                        else handleAttachFailure()
+                        else handleAttachFailure(error.message)
                         return@launch
                     }
                     connectionRequested = false
@@ -1617,8 +1617,11 @@ class BleSessionViewModel internal constructor(
                 if (client.getProtocolSelectionMode() != ProtocolSelectionMode.FORCED) {
                     client.setProtocolSelectionMode(ProtocolSelectionMode.AUTO_WITH_MANUAL_FALLBACK)
                 }
+                Timber.i(
+                    "Attach mode: attaching to %s (name=%s, protocol=%s, read-only)",
+                    address, targetName.ifBlank { "<unknown>" }, rememberedProtocol.ifBlank { "auto" }
+                )
                 client.connectExternalDevice(remoteDevice, targetName)
-                Timber.i("Attach mode: connecting to remembered device %s (read-only)", address)
             } catch (e: Exception) {
                 connectionRequested = false
                 attachStateMachine.stop()
@@ -1659,9 +1662,12 @@ class BleSessionViewModel internal constructor(
      * not advertising and is not sharing a link with this phone, i.e. it is connected to
      * another *device*. Stops the library's reconnect retries and tells the user.
      */
-    private fun handleAttachFailure() {
+    private fun handleAttachFailure(underlyingReason: String? = null) {
         attachStateMachine.onFailure()?.let {
-            Timber.i("Attach mode: attach to %s failed after %d ms (status 133 shape)", it.address, it.durationMs)
+            Timber.i(
+                "Attach mode: attach to %s failed after %d ms (status 133 shape), reason: %s",
+                it.address, it.durationMs, underlyingReason ?: "link lost before CONNECTED"
+            )
         }
         connectionRequested = false
         wheelToRemember = null
