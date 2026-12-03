@@ -51,7 +51,7 @@ object BmsMapper {
     )
     private val fallback = listOf(R.string.bmsRemPerc, R.string.bmsVoltage, R.string.bmsCurrent, R.string.bmsTemp1, R.string.bmsTemp2)
     private val extrema = listOf(R.string.bmsAvgCell, R.string.bmsMaxCell, R.string.bmsMinCell, R.string.bmsCellDiff)
-    private val kingsong = setOf("KS-S20", "KS-S22", "KS-S19", "KS-S16", "KS-S16P", "KS-F22P", "KS-F18P", "KS-14SP")
+    private val kingsong = setOf("KS-S20", "KS-S22", "KS-S19", "KS-S16", "KS-S16P", "KS-F22P", "KS-F18P", "KS-F16", "KS-14SP")
     private val veteran = setOf("Lynx", "Lynx S", "Sherman L", "Nosfet Apex", "Nosfet Aeon", "Patton S", "Nosfet Aero", "Oryx")
 
     // Capture on the session's main-thread update boundary, never from a composable.
@@ -101,8 +101,8 @@ object BmsMapper {
                     R.string.bmsTemp1, R.string.bmsTemp2)
                 if (model != "KS-14SP") {
                     fields += listOf(R.string.bmsTemp3, R.string.bmsTemp4)
-                    if (model in setOf("KS-S20", "KS-S22", "KS-F22P", "KS-F18P")) fields += R.string.bmsTemp5
-                    if (model in setOf("KS-S20", "KS-S22", "KS-F22P")) fields += R.string.bmsTemp6
+                    if (model in setOf("KS-S20", "KS-S22", "KS-F22P", "KS-F18P", "KS-F16")) fields += R.string.bmsTemp5
+                    if (model in setOf("KS-S20", "KS-S22", "KS-F22P", "KS-F16")) fields += R.string.bmsTemp6
                 }
                 fields += R.string.bmsTempMos
                 if (model != "KS-F18P") fields += R.string.bmsTempMosEnv
@@ -111,7 +111,7 @@ object BmsMapper {
                 count = when (model) {
                     "KS-F22P" -> 42
                     "KS-F18P" -> 36
-                    "KS-S20", "KS-S22" -> 30
+                    "KS-S20", "KS-S22", "KS-F16" -> 30
                     "KS-S19" -> 24
                     "KS-S16", "KS-S16P" -> 20
                     else -> 16
