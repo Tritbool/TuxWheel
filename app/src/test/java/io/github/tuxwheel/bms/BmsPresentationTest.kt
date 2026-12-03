@@ -38,6 +38,7 @@ class BmsPresentationTest {
             Triple("KS-S19", listOf("bmsTemp3", "bmsTemp4") + env, 24),
             Triple("KS-S20", listOf("bmsTemp3", "bmsTemp4", "bmsTemp5", "bmsTemp6") + env, 30),
             Triple("KS-S22", listOf("bmsTemp3", "bmsTemp4", "bmsTemp5", "bmsTemp6") + env, 30),
+            Triple("KS-F16", listOf("bmsTemp3", "bmsTemp4", "bmsTemp5", "bmsTemp6") + env, 30),
             Triple("KS-F22P", listOf("bmsTemp3", "bmsTemp4", "bmsTemp5", "bmsTemp6") + env, 42),
             Triple("KS-F18P", "bmsTemp3 bmsTemp4 bmsTemp5 bmsTempMos bmsTemp1Env bmsHumidity1Env bmsTemp2Env bmsHumidity2Env".split(" "), 36)
         )
