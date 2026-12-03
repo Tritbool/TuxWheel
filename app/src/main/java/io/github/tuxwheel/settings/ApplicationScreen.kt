@@ -66,6 +66,19 @@ fun applicationScreen(
                 // mode, so Compose screens and the dashboard update immediately.
                 AppCompatDelegate.setDefaultNightMode(mode)
             }
+
+            list(
+                name = stringResource(R.string.battery_estimation_mode_title),
+                desc = stringResource(R.string.battery_estimation_mode_description),
+                entries = mapOf(
+                    "BMS_GAUGE" to stringResource(R.string.battery_estimation_bms_gauge),
+                    "LI_ION_CURVE" to stringResource(R.string.battery_estimation_li_ion_curve),
+                    "LEGACY_LINEAR" to stringResource(R.string.battery_estimation_legacy_linear),
+                ),
+                defaultKey = appConfig.batteryEstimationMode,
+            ) {
+                appConfig.batteryEstimationMode = it.first
+            }
         }
 
         group(name = stringResource(R.string.measurement_systems_category_title)) {

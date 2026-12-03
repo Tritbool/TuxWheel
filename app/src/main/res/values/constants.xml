@@ -139,6 +139,7 @@
     <string name="use_fahrenheit" translatable="false">use_fahrenheit</string>
     <string name="use_eng" translatable="false">use_eng</string>
     <string name="day_night_theme" translatable="false">day_night_theme</string>
+    <string name="battery_estimation_mode" translatable="false">battery_estimation_mode</string>
 
     <string name="use_pip_mode" translatable="false">use_pip_mode</string>
     <string name="value_on_dial" translatable="false">value_on_dial</string>

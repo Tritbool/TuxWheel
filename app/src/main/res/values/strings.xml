@@ -777,6 +777,11 @@
     <string name="day_night_theme_as_system">Use phone settings</string>
     <string name="day_night_theme_day">Day theme</string>
     <string name="day_night_theme_night">Night theme</string>
+    <string name="battery_estimation_mode_title">Battery percentage estimation</string>
+    <string name="battery_estimation_mode_description">How the battery percentage is computed when the wheel does not report one itself</string>
+    <string name="battery_estimation_bms_gauge">Smart BMS gauge (recommended)</string>
+    <string name="battery_estimation_li_ion_curve">Li-ion voltage curve</string>
+    <string name="battery_estimation_legacy_linear">Legacy linear</string>
     <string name="notifications_actions_text">Actions:</string>
     <string name="notification_buttons_title">Notification buttons</string>
     <string name="icon_light">Light icon</string>
