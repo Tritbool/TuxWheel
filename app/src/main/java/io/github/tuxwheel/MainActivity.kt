@@ -231,6 +231,9 @@ class MainActivity : AppCompatActivity() {
     private var wasReconnecting = false
     private var wasAutoConnecting = false
     private var startupLookupHandled = false
+    private var attachSwitchOfferShown = false
+    private var wasAttaching = false
+    private var wasAttached = false
 
     private fun setConnectionState(connectionState: BLEConstants.ConnectionState) {
         when (connectionState) {
@@ -310,7 +313,9 @@ class MainActivity : AppCompatActivity() {
 
                 else -> {}
             }
-            notifications.update()
+            // Connection changes must be reflected immediately, bypassing the
+            // telemetry-driven re-post throttling.
+            notifications.update(force = true)
         }
         when {
             state.isConnected -> {
@@ -388,6 +393,49 @@ class MainActivity : AppCompatActivity() {
         } else if (error == null) {
             lastShownError = null
         }
+
+        // Explicit cohabitation feedback: the attach attempt and its outcome are
+        // announced so the mode is never silent or ambiguous.
+        if (state.isAttaching != wasAttaching) {
+            wasAttaching = state.isAttaching
+            if (state.isAttaching && !isPaused) {
+                showSnackBar(getString(R.string.attach_attempting), Snackbar.LENGTH_LONG)
+            }
+        } else if (state.isAttaching) {
+            wasAttaching = state.isAttaching
+        }
+        if (state.attachMode != wasAttached) {
+            wasAttached = state.attachMode
+            if (state.attachMode && !isPaused) {
+                showSnackBar(getString(R.string.attach_active_toast), Snackbar.LENGTH_LONG)
+            }
+        }
+
+        // The app owning the link dropped it while attached: offer to take over with a
+        // normal TuxWheel connection.
+        if (state.attachSwitchSuggestion && !attachSwitchOfferShown && !isPaused) {
+            attachSwitchOfferShown = true
+            showAttachSwitchDialog()
+        } else if (!state.attachSwitchSuggestion) {
+            attachSwitchOfferShown = false
+        }
+    }
+
+    /** Offers switching from a lost attach session to a normal connection. */
+    @Suppress("MissingPermission")
+    private fun showAttachSwitchDialog() {
+        AlertDialog.Builder(this, R.style.OriginalTheme_Dialog_Alert)
+            .setTitle(R.string.attach_peer_disconnected_title)
+            .setMessage(R.string.attach_peer_disconnected_message)
+            .setPositiveButton(R.string.attach_switch_normal) { _, _ ->
+                viewModel.dismissAttachSwitchSuggestion()
+                if (checkBlePermissions(this, RESULT_REQUEST_PERMISSIONS_BT)) {
+                    viewModel.connectNormallyAfterAttach()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> viewModel.dismissAttachSwitchSuggestion() }
+            .setOnDismissListener { viewModel.dismissAttachSwitchSuggestion() }
+            .show()
     }
 
     @Suppress("MissingPermission")
@@ -1074,6 +1122,12 @@ class MainActivity : AppCompatActivity() {
                     viewModel.connectToRememberedWheel(wheel.address, wheel.name)
                 }
             },
+            onAttach = { wheel ->
+                if (checkBlePermissions(this, RESULT_REQUEST_PERMISSIONS_BT)) {
+                    viewModel.clearForcedProtocol()
+                    viewModel.attachToWheel(wheel.address, wheel.name)
+                }
+            },
             onScan = ::startScanActivity,
         )
     }
@@ -1124,12 +1178,12 @@ class MainActivity : AppCompatActivity() {
             when (intent.action) {
                 Constants.NOTIFICATION_BUTTON_CONNECTION -> {
                     toggleConnectToWheel()
-                    notifications.update()
+                    notifications.update(force = true)
                 }
 
                 Constants.NOTIFICATION_BUTTON_LOGGING -> {
                     toggleLogging()
-                    notifications.update()
+                    notifications.update(force = true)
                 }
 
                 Constants.NOTIFICATION_BUTTON_BEEP -> playBeep()
@@ -1141,7 +1195,7 @@ class MainActivity : AppCompatActivity() {
                         showSnackBar("${getString(R.string.started_logging)} $path")
                     }
                     setMenuIconStates()
-                    notifications.update()
+                    notifications.update(force = true)
                     if (!isRunning && !onDestroyProcess) {
                         pagerAdapter.updatePageOfTrips()
                     }

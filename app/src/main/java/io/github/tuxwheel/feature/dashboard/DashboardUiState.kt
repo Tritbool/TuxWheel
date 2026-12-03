@@ -29,6 +29,10 @@ data class DashboardUiState(
     val speedWarning: Boolean = false,
     // ── Connection ─────────────────────────────────────────────────────────
     val isConnected: Boolean = false,
+    /** Cohabitation session: attached to a link owned by another app, read-only. */
+    val attachMode: Boolean = false,
+    /** An attach attempt is in progress. */
+    val isAttaching: Boolean = false,
     val wheelModel: String = "",
 
     // ── Core telemetry ──────────────────────────────────────────────────────

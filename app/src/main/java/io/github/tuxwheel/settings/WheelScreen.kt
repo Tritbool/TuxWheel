@@ -44,6 +44,7 @@ fun wheelScreen(
     appConfig: AppConfig = koinInject(),
     viewModel: BleSessionViewModel = koinInject(),
 ) {
+    val sessionState by viewModel.sessionState.collectAsState()
     Column(
         modifier = Modifier.verticalScroll(rememberScrollState())
     ) {
@@ -59,7 +60,31 @@ fun wheelScreen(
         diagnosticLogSetting(viewModel)
 
         if (!viewModel.isConnected) {
+            // Explicit cohabitation status and entry point: attach (read-only) to a
+            // remembered wheel that is already connected by another app of this phone.
+            if (sessionState.isAttaching) {
+                baseSettings(
+                    name = stringResource(R.string.attach_active_title),
+                    desc = stringResource(R.string.attach_attempting),
+                )
+            }
+            val rememberedWheel = appConfig.rememberedWheels.firstOrNull()
+            if (rememberedWheel != null && appConfig.cohabitationModeEnabled) {
+                clickablePref(
+                    name = stringResource(R.string.attach_wheel_title),
+                    desc = stringResource(R.string.attach_wheel_description),
+                ) {
+                    viewModel.attachToWheel(rememberedWheel.address, rememberedWheel.name)
+                }
+            }
             return@Column
+        }
+
+        if (sessionState.attachMode) {
+            baseSettings(
+                name = stringResource(R.string.attach_active_title),
+                desc = stringResource(R.string.attach_read_only),
+            )
         }
 
         lockSetting(appConfig, viewModel)

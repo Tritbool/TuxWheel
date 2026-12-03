@@ -34,6 +34,9 @@ and firmware.
 - **Auto-connect over an ordered panel of wheels.** Save several wheels in *My wheels*,
   drag to set their priority, and TuxWheel connects at startup to the best-ranked wheel
   it finds.
+- **Cohabitation (attach) mode.** Read the telemetry of a wheel already connected by
+  another app of your phone (EUC World, DarknessBot, OEM app) without interfering with
+  it — strictly read-only. Details in [docs/cohabitation.md](docs/cohabitation.md).
 - **Lock / unlock** when the wheel supports it (e.g. InMotion V9).
 - **Bluetooth remote buttons.** Configure up to five buttons from any Bluetooth HID
   remote (e.g. AB Shutter 3) to toggle the **speed limiter**, the **headlight** or the

@@ -95,14 +95,15 @@ class DashboardViewModel(
             speedUnit = unit(if (mph) R.string.mph else R.string.kmh),
             catalogue = catalogue,
             infoBlocks = DashboardCatalogue.select(titles, catalogue, aliases),
-            lockSupported = session.isConnected && listOf(CommandType.LOCK, CommandType.UNLOCK,
+            lockSupported = session.isConnected && !session.attachMode &&
+                listOf(CommandType.LOCK, CommandType.UNLOCK,
                 CommandType.REQUEST_LOCK_STATE).all(bleViewModel::isCommandSupported),
             wheelLocked = when (session.wheelLockState) {
                 WheelLockState.LOCKED -> true
                 WheelLockState.UNLOCKED -> false
                 WheelLockState.UNKNOWN -> appConfig.wheelLocked
             },
-            speedLimiterAvailable = SpeedLimiter.isAvailable(bleViewModel, session),
+            speedLimiterAvailable = !session.attachMode && SpeedLimiter.isAvailable(bleViewModel, session),
             speedLimiterEnabled = appConfig.speedLimiterEnabledFor(session.deviceAddress),
             speedLimiterSpeed = appConfig.speedLimiterSpeedFor(session.deviceAddress)
         )

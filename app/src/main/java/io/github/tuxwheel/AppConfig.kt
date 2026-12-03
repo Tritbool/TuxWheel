@@ -510,6 +510,15 @@ class AppConfig(var context: Context) : KoinComponent {
         get() = getValue(R.string.auto_switch_wheels, false)
         set(value) = setValue(R.string.auto_switch_wheels, value)
 
+    /**
+     * Cohabitation (attach) mode: allow TuxWheel to attach, read-only, to a wheel
+     * already connected by another app of this phone. Strictly opt-in: when disabled,
+     * no attach entry point is shown and attachToWheel refuses to run.
+     */
+    var cohabitationModeEnabled: Boolean
+        get() = getValue(R.string.cohabitation_mode, false)
+        set(value) = setValue(R.string.cohabitation_mode, value)
+
     fun autoSwitchWheelPreferences(): Flow<Boolean> = callbackFlow {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == null || getResId(key) == R.string.auto_switch_wheels) {

@@ -285,7 +285,7 @@ object Alarms: KoinComponent {
         mContext.sendBroadcast(intent)
         val alarmText = alarmType.toString()
         notifications.alarmText = alarmText
-        notifications.update()
+        notifications.update(force = true)
     }
 
     fun vibrate(mContext: Context, pattern: LongArray) {

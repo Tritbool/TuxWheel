@@ -144,6 +144,12 @@ internal class WheelPriorityWatcher internal constructor(
             stopScan()
             return
         }
+        // Cohabitation (attach) sessions add no background scanning: the link is owned
+        // by another app and the session is read-only, so no priority switch either.
+        if (state.attachMode) {
+            stopScan()
+            return
+        }
         val currentIndex = remembered.indexOf(current)
         // Unknown current device (connected manually): every remembered wheel outranks it.
         val candidates = if (currentIndex < 0) remembered else remembered.subList(0, currentIndex)

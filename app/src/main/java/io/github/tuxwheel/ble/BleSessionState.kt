@@ -43,6 +43,17 @@ data class BleSessionState(
     // A silent scan is selecting the highest-priority remembered wheel.
     val isAutoConnecting: Boolean = false,
 
+    // "Cohabitation" session: TuxWheel is attached to an ACL link owned by another app
+    // of this phone. Read-only telemetry; every register write except the CCCD is refused.
+    val attachMode: Boolean = false,
+
+    // An attach attempt is in progress (not yet attached).
+    val isAttaching: Boolean = false,
+
+    // The app owning the link dropped it while attached; the UI may offer switching
+    // to a normal (link-owner) TuxWheel connection.
+    val attachSwitchSuggestion: Boolean = false,
+
     // Session statistics (derived from EUCData)
     val sessionTopSpeed: Double? = null,
     val sessionMaxPower: Double? = null,
