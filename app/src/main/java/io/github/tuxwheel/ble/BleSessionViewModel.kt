@@ -21,6 +21,7 @@ import io.github.tuxwheel.utils.WheelPasswordVault
 import io.github.tuxwheel.bms.BmsMapper
 import io.github.tuxwheel.bms.BmsSnapshot
 import io.github.tritbool.euc.ble.EucBleClient
+import io.github.tritbool.euc.ble.battery.BatteryEstimationMode
 import io.github.tritbool.euc.ble.core.BLEConstants
 import io.github.tritbool.euc.ble.core.ConnectionCallback
 import io.github.tritbool.euc.ble.core.DataCallback
@@ -145,6 +146,15 @@ class BleSessionViewModel internal constructor(
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             appConfig.autoSwitchWheelPreferences().collect { enabled ->
                 priorityWatcher.setEnabled(enabled)
+            }
+        }
+
+        // Push the battery-estimation methodology to every registered protocol.
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            appConfig.batteryEstimationModePreferences().collect { mode ->
+                runCatching {
+                    client.setBatteryEstimationMode(BatteryEstimationMode.valueOf(mode))
+                }.onFailure { Timber.w(it, "Unknown battery estimation mode: %s", mode) }
             }
         }
 

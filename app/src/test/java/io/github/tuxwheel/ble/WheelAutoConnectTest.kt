@@ -57,6 +57,7 @@ class WheelAutoConnectTest {
         config = mockk<AppConfig>()
         every { config.rawLoggingPreferences() } returns flowOf(false)
         every { config.autoSwitchWheelPreferences() } returns flowOf(false)
+        every { config.batteryEstimationModePreferences() } returns flowOf("BMS_GAUGE")
         every { config.wheelPriorityWaitSeconds } returns 1
         every { config.rememberWheel(any(), any(), any()) } returns Unit
         every { config.rememberedWheels } returns emptyList()

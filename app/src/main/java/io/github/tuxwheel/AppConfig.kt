@@ -116,6 +116,20 @@ class AppConfig(var context: Context) : KoinComponent {
         get() = getValue(R.string.use_mph, false)
         set(value) = setValue(R.string.use_mph, value)
 
+    /** BatteryEstimationMode name; the BLE client maps it onto every registered protocol. */
+    var batteryEstimationMode: String
+        get() = getValue(R.string.battery_estimation_mode, "BMS_GAUGE")
+        set(value) = setValue(R.string.battery_estimation_mode, value)
+
+    fun batteryEstimationModePreferences(): Flow<String> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || getResId(key) == R.string.battery_estimation_mode) trySend(batteryEstimationMode)
+        }
+        sharedPreferences.registerOnSharedPreferenceChangeListener(listener)
+        trySend(batteryEstimationMode)
+        awaitClose { sharedPreferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }.distinctUntilChanged()
+
     var useFahrenheit: Boolean
         get() = getValue(R.string.use_fahrenheit, false)
         set(value) = setValue(R.string.use_fahrenheit, value)

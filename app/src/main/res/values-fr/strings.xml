@@ -255,6 +255,11 @@
 	<string name="max_speed_dial_title">Maximum de l’anneau</string>
 	<string name="max_speed_dial_description">Valeur maximale affichée sur l’anneau (%1$s)</string>
 	<string name="use_mph_title">Vitesse et distance en miles</string>
+	<string name="battery_estimation_mode_title">Estimation du pourcentage de batterie</string>
+	<string name="battery_estimation_mode_description">Méthode de calcul du pourcentage de batterie quand la roue ne le remonte pas elle-même</string>
+	<string name="battery_estimation_bms_gauge">Jauge du BMS intelligent (recommandé)</string>
+	<string name="battery_estimation_li_ion_curve">Courbe de tension Li-ion</string>
+	<string name="battery_estimation_legacy_linear">Linéaire (historique)</string>
 	<string name="use_mph_description">Affiche la vitesse et la distance en miles plutôt qu\'en kilomètres</string>
 	<string name="value_on_dial_title">Paramètre de l’anneau extérieur</string>
 	<string name="value_on_dial_description">Choisir la valeur représentée par l’anneau extérieur</string>
