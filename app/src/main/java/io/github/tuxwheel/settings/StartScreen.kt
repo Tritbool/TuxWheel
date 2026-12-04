@@ -98,15 +98,6 @@ fun startScreen(
         ) {
             config.autoSwitchToPriorityWheel = it
         }
-        switchPref(
-            name = stringResource(R.string.attach_mode_setting_title),
-            desc = stringResource(R.string.attach_wheel_description),
-            themeIcon = ThemeIconEnum.TripsShare,
-            default = config.cohabitationModeEnabled,
-            showDiv = false,
-        ) {
-            config.cohabitationModeEnabled = it
-        }
         if (isSpecificVisible) {
             clickablePref(
                 name = stringResource(R.string.alarm_settings_title),

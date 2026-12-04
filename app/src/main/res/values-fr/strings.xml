@@ -148,7 +148,6 @@
     <string name="attach_wheel_description">Cohabitation en lecture seule : gardez EUC World, DarknessBot ou l’app officielle aux commandes pendant que TuxWheel affiche la télémétrie.</string>
     <string name="attach_attempting">Cohabitation : liaison à la roue en cours…</string>
     <string name="attach_active_toast">Cohabitation active : lecture seule, l’app principale garde le contrôle</string>
-    <string name="attach_mode_setting_title">Mode cohabitation (liaison en lecture seule)</string>
     <string name="attach_badge">· cohabitation</string>
     <string name="attach_active_title">Mode cohabitation</string>
     <string name="attach_read_only">Mode cohabitation : lecture seule, l’app principale garde le contrôle</string>
@@ -158,6 +157,7 @@
     <string name="attach_peer_disconnected_message">Le lien partagé avec l’autre app a été fermé. Prendre le relais avec une connexion normale de TuxWheel ?</string>
     <string name="attach_switch_normal">Connexion normale</string>
     <string name="wheels_attach">Se lier (lecture seule)</string>
+    <string name="wheels_attach_named">Se lier à %1$s (lecture seule)</string>
 	<string name="disconnect_from_wheel">Déconnecter la roue</string>
     <string name="start_data_service">Démarrage du journal</string>
 	<string name="stop_data_service">Arrêt du journal</string>

@@ -105,6 +105,9 @@ internal class RememberedWheelsDialog(
                 if (current.isConnected(wheel)) onDisconnect()
                 else if (!current.busy) onConnect(wheel)
             },
+            onAttach = { wheel ->
+                if (!Connection.from(session.value).busy) onAttach(wheel)
+            },
             onOptions = { wheel, refresh -> showOptions(wheel, refresh, onAttach) },
         )
         list.adapter = adapter
@@ -181,6 +184,7 @@ internal class RememberedWheelsDialog(
     private inner class WheelAdapter(
         private val connection: () -> Connection,
         private val onAction: (RememberedWheel) -> Unit,
+        private val onAttach: (RememberedWheel) -> Unit,
         private val onOptions: (RememberedWheel, () -> Unit) -> Unit,
     ) : RecyclerView.Adapter<WheelRow>() {
         val wheels = mutableListOf<RememberedWheel>()
@@ -214,6 +218,11 @@ internal class RememberedWheelsDialog(
                 imageTintList = label.textColors
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
+            val attach = ImageButton(parent.context).apply {
+                setImageResource(R.drawable.ic_wheel_attach)
+                setBackgroundResource(selectableBackground(context))
+                scaleType = ImageView.ScaleType.CENTER
+            }
             val action = ImageButton(parent.context).apply {
                 setBackgroundResource(selectableBackground(context))
                 scaleType = ImageView.ScaleType.CENTER
@@ -228,8 +237,9 @@ internal class RememberedWheelsDialog(
             row.addView(handle, LinearLayout.LayoutParams(dp(48), dp(48)))
             row.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(options, LinearLayout.LayoutParams(dp(48), dp(48)))
+            row.addView(attach, LinearLayout.LayoutParams(dp(48), dp(48)))
             row.addView(action, LinearLayout.LayoutParams(dp(48), dp(48)))
-            return WheelRow(row, label, options, action).also { holder ->
+            return WheelRow(row, label, options, attach, action).also { holder ->
                 handle.setOnTouchListener { _, event ->
                     if (event.actionMasked == MotionEvent.ACTION_DOWN && wheels.size > 1 &&
                         holder.bindingAdapterPosition in wheels.indices
@@ -242,6 +252,9 @@ internal class RememberedWheelsDialog(
                 }
                 options.setOnClickListener {
                     wheels.getOrNull(holder.bindingAdapterPosition)?.let { onOptions(it, refresh) }
+                }
+                attach.setOnClickListener {
+                    wheels.getOrNull(holder.bindingAdapterPosition)?.let(onAttach)
                 }
                 action.setOnClickListener {
                     wheels.getOrNull(holder.bindingAdapterPosition)?.let(onAction)
@@ -266,6 +279,13 @@ internal class RememberedWheelsDialog(
                     if (connected) R.string.wheels_disconnect_named else R.string.wheels_connect_named, name
                 )
             }
+            holder.attach.apply {
+                visibility = if (connected) View.GONE else View.VISIBLE
+                isEnabled = !state.busy
+                alpha = if (isEnabled) 1f else 0.4f
+                imageTintList = ColorStateList.valueOf(Color.parseColor("#FFB300"))
+                contentDescription = context.getString(R.string.wheels_attach_named, name)
+            }
         }
     }
 
@@ -273,6 +293,7 @@ internal class RememberedWheelsDialog(
         view: View,
         val label: TextView,
         val options: ImageButton,
+        val attach: ImageButton,
         val action: ImageButton,
     ) : RecyclerView.ViewHolder(view)
 
@@ -303,11 +324,9 @@ internal class RememberedWheelsDialog(
             if (index < wheels.lastIndex) {
                 add(R.string.wheels_move_down to { update { if (it < lastIndex) add(it + 1, removeAt(it)) } })
             }
-            if (config.cohabitationModeEnabled) {
-                add(R.string.wheels_attach to {
-                    onAttach(wheel)
-                })
-            }
+            add(R.string.wheels_attach to {
+                onAttach(wheel)
+            })
             add(R.string.wheels_rename to {
                 val builder = AlertDialog.Builder(context)
                 val input = EditText(builder.context).apply {

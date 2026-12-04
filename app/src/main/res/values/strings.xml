@@ -150,7 +150,6 @@
     <string name="attach_wheel_description">Read-only cohabitation: keep riding with EUC World, DarknessBot or the OEM app in control while TuxWheel displays the telemetry.</string>
     <string name="attach_attempting">Cohabitation: attaching to the wheel…</string>
     <string name="attach_active_toast">Cohabitation active: read-only, the main app keeps control</string>
-    <string name="attach_mode_setting_title">Cohabitation mode (read-only attach)</string>
     <string name="attach_badge">· cohabitation</string>
     <string name="attach_active_title">Cohabitation mode</string>
     <string name="attach_read_only">Cohabitation mode: read-only, the main app keeps control</string>
@@ -160,6 +159,7 @@
     <string name="attach_peer_disconnected_message">The link shared with the other app was closed. Take over the wheel with a normal TuxWheel connection?</string>
     <string name="attach_switch_normal">Connect normally</string>
     <string name="wheels_attach">Attach (read-only)</string>
+    <string name="wheels_attach_named">Attach to %1$s (read-only)</string>
     <string name="auto_connect_searching">Looking for saved wheels</string>
     <string name="auto_connect_cancelled">Automatic connection canceled</string>
     <string name="my_wheels">My wheels</string>
