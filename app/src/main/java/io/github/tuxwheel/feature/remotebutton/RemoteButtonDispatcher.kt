@@ -104,6 +104,7 @@ class RemoteButtonDispatcher(
 
     private fun runAction(action: RemoteButtonAction): Boolean {
         val state = session.sessionState.value
+        if (action == RemoteButtonAction.ToggleStealth) return toggleStealth()
         if (!state.isConnected) return false
         return when (action) {
             RemoteButtonAction.ToggleSpeedLimiter -> SpeedLimiter.toggle(session, config)
@@ -122,6 +123,21 @@ class RemoteButtonDispatcher(
     private fun toggleWheelLock(speedKmh: Double): Boolean {
         if (abs(speedKmh) > MOVING_SPEED_KMH) return false
         session.toggleWheelLock()
+        return true
+    }
+
+    /**
+     * Flips the whole stealth mode: trip speeds, CSV logging and, when that option is on, the
+     * wheel speed limiter. The app-side options always flip; the limiter command only goes out
+     * when a wheel is connected, and [SpeedLimiter] refuses to send it while the wheel moves.
+     */
+    private fun toggleStealth(): Boolean {
+        val next = !(config.hideTripSpeeds && config.stealthLogging)
+        config.hideTripSpeeds = next
+        config.stealthLogging = next
+        if (config.stealthSpeedLimiter && session.sessionState.value.isConnected) {
+            if (next) SpeedLimiter.enable(session, config) else SpeedLimiter.disable(session, config)
+        }
         return true
     }
 

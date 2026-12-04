@@ -361,6 +361,15 @@ class AppConfig(var context: Context) : KoinComponent {
     var stealthLogging: Boolean
         get() = getValue(R.string.stealth_logging, false)
         set(value) = setValue(R.string.stealth_logging, value)
+
+    /**
+     * Also drive the wheel speed limiter while stealth mode is on. The limiter command is only
+     * ever sent while the wheel is stationary; [io.github.tuxwheel.feature.speedlimiter.SpeedLimiter]
+     * refuses otherwise.
+     */
+    var stealthSpeedLimiter: Boolean
+        get() = getValue(R.string.stealth_speed_limiter, false)
+        set(value) = setValue(R.string.stealth_speed_limiter, value)
     //endregion    
 
     //region toolbar

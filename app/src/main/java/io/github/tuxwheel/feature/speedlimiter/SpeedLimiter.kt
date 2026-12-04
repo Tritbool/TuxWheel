@@ -7,6 +7,7 @@ import io.github.tuxwheel.ble.BleSessionViewModel
 import io.github.tuxwheel.ble.getWheelType
 import io.github.tuxwheel.utils.Constants
 import io.github.tritbool.euc.ble.protocols.CommandType
+import kotlin.math.abs
 import io.github.tritbool.euc.ble.protocols.CommandInput
 import io.github.tritbool.euc.ble.protocols.CommandValue
 import timber.log.Timber
@@ -45,6 +46,9 @@ sealed interface LimiterBlocker {
 
     /** Disabling would have to restore a maximum that was never parked. */
     data object NoSavedMaxSpeed : LimiterBlocker
+
+    /** The wheel is rolling: changing the limiter while riding is refused outright. */
+    data object WheelMoving : LimiterBlocker
 }
 
 /**
@@ -59,6 +63,9 @@ sealed interface LimiterBlocker {
 object SpeedLimiter {
     const val MIN_SPEED = 1
     const val MAX_SPEED = 100
+
+    /** Above this speed the wheel counts as moving and the limiter command is never sent. */
+    const val MOVING_SPEED_KMH = 1.0
 
     private val SPEED_UNITS = setOf("km/h", "kmh")
 
@@ -108,6 +115,7 @@ object SpeedLimiter {
         state: BleSessionState = session.sessionState.value
     ): LimiterBlocker? {
         contractBlocker(session, state)?.let { return it }
+        if (abs(state.currentSpeed) > MOVING_SPEED_KMH) return LimiterBlocker.WheelMoving
         val limit = config.speedLimiterSpeedFor(addressOf(state))
         if (!session.isCommandValueSupported(CommandType.SET_SPEED_LIMIT.name, CommandValue.Integer(limit))) {
             val range = rangeOf(state)
@@ -125,6 +133,7 @@ object SpeedLimiter {
         state: BleSessionState = session.sessionState.value
     ): LimiterBlocker? {
         contractBlocker(session, state)?.let { return it }
+        if (abs(state.currentSpeed) > MOVING_SPEED_KMH) return LimiterBlocker.WheelMoving
         val saved = config.speedLimiterSavedMaxSpeedFor(addressOf(state))
         // Nothing parked: sending it would write 0 km/h to the wheel.
         if (saved <= 0) return LimiterBlocker.NoSavedMaxSpeed
