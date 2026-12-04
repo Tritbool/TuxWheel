@@ -91,8 +91,11 @@ class BleSessionViewModel internal constructor(
     application: Application,
     clientOverride: EucBleClient?,
     passwordVaultOverride: WheelPasswordVault? = null,
+    adapterProvider: () -> BluetoothAdapter? = { BluetoothAdapter.getDefaultAdapter() },
 ) : AndroidViewModel(application), KoinComponent {
     constructor(application: Application) : this(application, null)
+
+    private val bluetoothAdapter: () -> BluetoothAdapter? = adapterProvider
 
     private val appConfig: AppConfig by inject()
     private val passwordVault: WheelPasswordVault =
@@ -1671,7 +1674,7 @@ class BleSessionViewModel internal constructor(
                 stopClientScan()
             }
             val address = RememberedWheel.normalizeAddress(mac) ?: mac
-            val adapter = BluetoothAdapter.getDefaultAdapter()
+            val adapter = bluetoothAdapter()
             if (adapter == null) {
                 updateError(getApplication<Application>().getString(R.string.bluetooth_required))
                 return@launch
