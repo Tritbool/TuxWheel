@@ -92,4 +92,42 @@ class BackgroundSessionPolicyTest {
         assertEquals(other, policy.rechoose(wheels, setOf(other), emptySet(), 30_000, 0))
         assertNull(policy.rechoose(wheels, emptySet(), emptySet(), 40_000, 0))
     }
+
+    @Test fun `stable links clear the drop counter and never trigger a cooldown`() {
+        val policy = BackgroundSessionPolicy()
+        policy.begin(favorite, 0)
+        repeat(5) {
+            assertNull(policy.updateConnectionStability(true, 0))
+            assertNull(policy.updateConnectionStability(false, BackgroundSessionPolicy.STABLE_CONNECTION_MILLIS))
+        }
+    }
+
+    @Test fun `three rapid drops escalate the standby instead of reconnecting forever`() {
+        val policy = BackgroundSessionPolicy()
+        policy.begin(favorite, 0)
+        assertNull(policy.updateConnectionStability(true, 0))
+        assertNull(policy.updateConnectionStability(false, 5_000))
+        assertNull(policy.updateConnectionStability(true, 30_000))
+        assertNull(policy.updateConnectionStability(false, 35_000))
+        assertNull(policy.updateConnectionStability(true, 60_000))
+        assertEquals(60_000L, policy.updateConnectionStability(false, 65_000))
+        policy.end()
+        // The counter survives the end of the session so the next cooldown escalates.
+        assertNull(policy.updateConnectionStability(true, 120_000))
+        assertEquals(120_000L, policy.updateConnectionStability(false, 125_000))
+        assertNull(policy.updateConnectionStability(true, 180_000))
+        assertEquals(300_000L, policy.updateConnectionStability(false, 185_000))
+        assertNull(policy.updateConnectionStability(true, 240_000))
+        assertEquals(600_000L, policy.updateConnectionStability(false, 245_000))
+        assertEquals(600_000L, policy.updateConnectionStability(true, 300_000))
+        assertEquals(600_000L, policy.updateConnectionStability(false, 305_000))
+    }
+
+    @Test fun `connected event waits for a stable link`() {
+        val policy = BackgroundSessionPolicy()
+        policy.begin(favorite, 0)
+        policy.updateConnectionStability(true, 0)
+        assertFalse(policy.connectionStable(BackgroundSessionPolicy.CONNECTED_EVENT_STABLE_MILLIS - 1))
+        assertTrue(policy.connectionStable(BackgroundSessionPolicy.CONNECTED_EVENT_STABLE_MILLIS))
+    }
 }

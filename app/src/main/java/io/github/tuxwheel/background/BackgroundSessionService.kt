@@ -187,6 +187,16 @@ class BackgroundSessionService : Service() {
             config.backgroundActiveWheel = requireNotNull(policy.address)
         }
         val currentAddress = requireNotNull(policy.address)
+
+        val cooldown = policy.updateConnectionStability(state.isConnected, now)
+        if (cooldown != null) {
+            Timber.i("Black box cooldown: wheel %s keeps dropping, standby %d ms", currentAddress, cooldown)
+            sessionSleepUntil[currentAddress] = now + cooldown
+            session.disconnect(userInitiated = false)
+            finishSession()
+            showNotification(R.string.background_session_waiting)
+            return
+        }
         if (!state.isConnected &&
             currentAddress !in manager.present.value &&
             (manager.present.value - config.backgroundBlockedWheels).isNotEmpty()
@@ -233,7 +243,7 @@ class BackgroundSessionService : Service() {
         val notifiedAddress = state.selectedDevice?.address.takeIf { state.isConnected }
         if (notifiedAddress == null) {
             connectedNotifiedFor = null
-        } else if (connectedNotifiedFor != notifiedAddress) {
+        } else if (connectedNotifiedFor != notifiedAddress && policy.connectionStable(now)) {
             connectedNotifiedFor = notifiedAddress
             notifyConnected(notifiedAddress)
         }
@@ -306,8 +316,10 @@ class BackgroundSessionService : Service() {
     private fun notifyConnected(address: String) {
         val notifications = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // LOW, not DEFAULT: heads-up on every reconnect is what makes Android 16
+            // flag the app for repeated notifications and offer to kill it.
             notifications.createNotificationChannel(NotificationChannel(
-                EVENT_CHANNEL, getString(R.string.background_session_events), NotificationManager.IMPORTANCE_DEFAULT,
+                EVENT_CHANNEL, getString(R.string.background_session_events), NotificationManager.IMPORTANCE_LOW,
             ))
         }
         val notification = NotificationCompat.Builder(this, EVENT_CHANNEL)
