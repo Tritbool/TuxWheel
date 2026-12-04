@@ -111,6 +111,10 @@ class BleSessionViewModel internal constructor(
     private val _manualDisconnects = MutableSharedFlow<String>(extraBufferCapacity = 8)
     internal val manualDisconnects: SharedFlow<String> = _manualDisconnects.asSharedFlow()
 
+    private val telemetryUpdates = TelemetryUpdateBuffer { data, previous ->
+        carryForwardSettingsFields(data, previous)
+    }
+
     internal val rawTraffic = RawTrafficCapture()
     internal val bmsLabCapture = BmsLabCapture()
     private var rawTrafficAddress = ""
@@ -727,6 +731,17 @@ class BleSessionViewModel internal constructor(
     init {
         Timber.i("BleSessionViewModel initialized - REPLACES WheelData")
         startRidingTimerControl()
+        viewModelScope.launch {
+            telemetryUpdates.collect { update ->
+                if (!_sessionState.value.isConnected) return@collect
+                try {
+                    applyTelemetryExtrema(update)
+                    updateTelemetryData(update.data, update.receivedAt)
+                } catch (e: Exception) {
+                    Timber.e(e, "Failed to process telemetry refresh")
+                }
+            }
+        }
     }
 
     private fun setupCallbacks(client: EucBleClient) {
@@ -939,14 +954,7 @@ class BleSessionViewModel internal constructor(
                         Timber.e("BMS lab capture queue is full; frame dropped")
                     }
                 }
-                viewModelScope.launch {
-                    try {
-                        updateTelemetryData(data)
-                    } catch (e: Exception) {
-                        // A single malformed packet must not tear down the update pipeline
-                        Timber.e(e, "Failed to process telemetry packet")
-                    }
-                }
+                telemetryUpdates.offer(data, data, receivedAt)
             }
         })
 
@@ -996,6 +1004,7 @@ class BleSessionViewModel internal constructor(
     }
 
     private fun updateConnectedDevice(device: EUCDevice?) {
+        telemetryUpdates.clear()
         // Reset session statistics
         resetSessionStatistics()
         clearBmsPacks()
@@ -1028,6 +1037,7 @@ class BleSessionViewModel internal constructor(
     private fun updateDisconnectedState() {
         diagnosticLogJob?.cancel()
         diagnosticLogJob = null
+        telemetryUpdates.clear()
         resetPasswordPrompt()
         wheelIsReady = false
         wheelAlarm = false
@@ -1113,7 +1123,11 @@ class BleSessionViewModel internal constructor(
     }
 
     @MainThread
-    private fun updateTelemetryData(data: EUCData) {
+    private fun updateTelemetryData(data: EUCData) =
+        updateTelemetryData(data, System.currentTimeMillis())
+
+    @MainThread
+    private fun updateTelemetryData(data: EUCData, receivedAt: Long) {
         val previousData = _sessionState.value.lastData
         val identityChanged = previousData == null ||
             previousData.manufacturer != data.manufacturer || previousData.model != data.model
@@ -1244,7 +1258,7 @@ class BleSessionViewModel internal constructor(
 
         val nextState = _sessionState.value.copy(
             lastData = mergedData,
-            lastDataTimestamp = System.currentTimeMillis(),
+            lastDataTimestamp = receivedAt,
             sessionTopSpeed = sessionTopSpeed.takeIf { it > 0 },
             sessionMaxPower = sessionMaxPower.takeIf { it > 0 },
             sessionMaxCurrent = sessionMaxCurrent.takeIf { it > 0 },
@@ -1271,6 +1285,26 @@ class BleSessionViewModel internal constructor(
         )
     }
 
+    @MainThread
+    private fun applyTelemetryExtrema(update: TelemetryUpdate) {
+        sessionTopSpeed = max(sessionTopSpeed, update.maxSpeed)
+        sessionMaxPower = max(sessionMaxPower, update.maxPower)
+        sessionMaxCurrent = max(sessionMaxCurrent, update.maxCurrent)
+        update.maxPhaseCurrent?.let { sessionMaxPhaseCurrent = max(sessionMaxPhaseCurrent, it) }
+        update.maxPwm?.let { sessionMaxPwm = max(sessionMaxPwm, it) }
+        sessionMaxTemperature = max(sessionMaxTemperature, update.maxTemperature)
+        if (batteryStart == -1) batteryStart = update.first.batteryLevel
+        batteryLowest = minOf(batteryLowest, update.minBattery)
+        update.minVoltage?.let { voltageSag = minOf(voltageSag, it.toInt()) }
+        val firstDistance = update.first.totalDistance
+        if (sessionStartDistance == 0.0 && firstDistance != null) {
+            sessionStartDistance = firstDistance
+        }
+        if (sessionStartTotalDistance == 0.0 && firstDistance != null && firstDistance > 0) {
+            sessionStartTotalDistance = firstDistance
+        }
+    }
+
     /**
      * Some protocols (e.g. Gotway/Begode) split their settings fields across multiple
      * frame types: a frequent "telemetry" frame that never carries them (always null)
@@ -1282,8 +1316,11 @@ class BleSessionViewModel internal constructor(
      * letting a null in the current packet overwrite a previously known value. Only a
      * genuine disconnect (which clears lastData entirely) should reset them.
      */
-    private fun carryForwardSettingsFields(data: EUCData): EUCData {
-        val previous = _sessionState.value.lastData ?: return data
+    private fun carryForwardSettingsFields(
+        data: EUCData,
+        previous: EUCData? = _sessionState.value.lastData,
+    ): EUCData {
+        previous ?: return data
         if (previous.manufacturer != data.manufacturer) return data
         val kingsong = wheel_type_from_string(data.manufacturer) == Constants.WHEEL_TYPE.KINGSONG
 
@@ -2229,6 +2266,7 @@ class BleSessionViewModel internal constructor(
 
     fun resetSessionStatistics() {
         viewModelScope.launch {
+            telemetryUpdates.clear()
             sessionTopSpeed = 0.0
             sessionMaxPower = 0.0
             sessionMaxCurrent = 0.0
@@ -2263,6 +2301,7 @@ class BleSessionViewModel internal constructor(
     }
 
     fun resetMaxValues() {
+        telemetryUpdates.clear()
         sessionTopSpeed = 0.0
         sessionMaxPower = 0.0
         sessionMaxCurrent = 0.0
