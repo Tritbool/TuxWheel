@@ -1,6 +1,7 @@
 package io.github.tuxwheel.ble
 
 import android.app.Application
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
@@ -44,6 +45,7 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [28])
 class WheelAutoConnectTest {
     private val dispatcher = StandardTestDispatcher()
+    private val adapter = mockk<BluetoothAdapter>(relaxed = true)
     private val client = mockk<EucBleClient>(relaxed = true)
     private val callback = slot<ConnectionCallback>()
     private val errors = slot<ErrorCallback>()
@@ -61,6 +63,7 @@ class WheelAutoConnectTest {
         every { config.wheelPriorityWaitSeconds } returns 1
         every { config.rememberWheel(any(), any(), any()) } returns Unit
         every { config.rememberedWheels } returns emptyList()
+        every { config.backgroundBlockedWheels } returns emptySet()
         startKoin { modules(module { single { config } }) }
         every { client.setConnectionCallback(capture(callback)) } answers { }
         every { client.setErrorCallback(capture(errors)) } answers { }
@@ -68,7 +71,7 @@ class WheelAutoConnectTest {
         every { client.securityStateFlow } returns MutableStateFlow(null)
         every { client.securityEventFlow } returns MutableSharedFlow()
         every { client.stopScan() } answers { callback.captured.onScanCompleted(emptyList()) }
-        model = BleSessionViewModel(ApplicationProvider.getApplicationContext(), client)
+        model = BleSessionViewModel(ApplicationProvider.getApplicationContext(), client, adapterProvider = { adapter })
     }
 
     @After fun cleanup() {
@@ -115,15 +118,19 @@ class WheelAutoConnectTest {
         assertThat(model.sessionState.value.isScanning).isFalse()
     }
 
-    @Test fun `absent saved wheel times out without connecting to any wheel`() = runTest(dispatcher) {
+    @Test fun `absent saved wheel times out and falls back to a read-only attach`() = runTest(dispatcher) {
         model.connectToRememberedWheel(wheel.address, "")
         runCurrent()
         callback.captured.onScanStarted()
         callback.captured.onDeviceDiscovered(otherWheel)
         advanceTimeBy(10_000)
         runCurrent()
-        assertLookupEnded()
-        assertThat(model.sessionState.value.lastError).isNotNull()
+        verify(exactly = 1) { client.stopScan() }
+        verify(exactly = 0) { client.connect(any()) }
+        val attached = slot<BluetoothDevice>()
+        verify(exactly = 1) { client.connectExternalDevice(capture(attached), "") }
+        assertThat(model.sessionState.value.isAttaching).isTrue()
+        assertThat(model.sessionState.value.lastError).isNull()
     }
 
     @Test fun `one startup scan waits for the favorite and connects to it immediately on discovery`() = runTest(dispatcher) {
@@ -179,13 +186,16 @@ class WheelAutoConnectTest {
         verify(exactly = 1) { client.connect(otherWheel) }
     }
 
-    @Test fun `startup without any saved wheel nearby ends quietly`() = runTest(dispatcher) {
+    @Test fun `startup without any saved wheel nearby falls back to a read-only attach`() = runTest(dispatcher) {
         model.autoConnect(listOf(RememberedWheel(wheel.address, "")))
         runCurrent()
         callback.captured.onDeviceDiscovered(otherWheel)
         advanceTimeBy(10_000)
         runCurrent()
-        assertLookupEnded()
+        verify(exactly = 1) { client.stopScan() }
+        verify(exactly = 0) { client.connect(any()) }
+        verify(exactly = 1) { client.connectExternalDevice(any(), "") }
+        assertThat(model.sessionState.value.isAttaching).isTrue()
         assertThat(model.sessionState.value.lastError).isNull()
     }
 

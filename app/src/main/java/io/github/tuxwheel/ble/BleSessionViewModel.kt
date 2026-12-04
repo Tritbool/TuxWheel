@@ -91,8 +91,11 @@ class BleSessionViewModel internal constructor(
     application: Application,
     clientOverride: EucBleClient?,
     passwordVaultOverride: WheelPasswordVault? = null,
+    adapterProvider: () -> BluetoothAdapter? = { BluetoothAdapter.getDefaultAdapter() },
 ) : AndroidViewModel(application), KoinComponent {
     constructor(application: Application) : this(application, null)
+
+    private val bluetoothAdapter: () -> BluetoothAdapter? = adapterProvider
 
     private val appConfig: AppConfig by inject()
     private val passwordVault: WheelPasswordVault =
@@ -719,6 +722,14 @@ class BleSessionViewModel internal constructor(
     internal val attachStateMachine = AttachSessionStateMachine()
     private var lastAttachAddress: String = ""
     private var lastAttachName: String = ""
+    // Automatic read-only fallback: after a failed direct connection towards a single
+    // remembered wheel, one attach attempt is made before reporting the failure.
+    @Volatile
+    private var attachFallbackAttempted = false
+    @Volatile
+    private var attachFallbackReason: String? = null
+    @Volatile
+    private var lastDirectConnectWheel: RememberedWheel? = null
 
     init {
         Timber.i("BleSessionViewModel initialized - REPLACES WheelData")
@@ -754,6 +765,8 @@ class BleSessionViewModel internal constructor(
                                     state.copy(attachMode = true, isAttaching = false)
                                 }
                             }
+                            attachFallbackReason = null
+                            lastDirectConnectWheel = null
                         }
                         val device = client.getConnectedDevice()
                         val target = wheelToRemember
@@ -766,6 +779,7 @@ class BleSessionViewModel internal constructor(
                             appConfig.rememberWheel(device.address, device.name, addIfMissing = false)
                         }
                         wheelToRemember = null
+                        lastDirectConnectWheel = null
                         updateConnectedDevice(device)
                     }
                 }
@@ -799,6 +813,11 @@ class BleSessionViewModel internal constructor(
                     connectionRequested = false
                     wheelToRemember = null
                     updateDisconnectedState()
+                    val fallbackWheel = lastDirectConnectWheel
+                    lastDirectConnectWheel = null
+                    if (!attachFallbackAttempted && fallbackWheel != null &&
+                        startAttachFallback(fallbackWheel, error.message)
+                    ) return@launch
                     updateError(error.message ?: "Connection failed")
                 }
             }
@@ -1555,6 +1574,7 @@ class BleSessionViewModel internal constructor(
             }
             connectionRequested = false
             wheelToRemember = null
+            lastDirectConnectWheel = null
             _sessionState.update { it.copy(isReconnecting = false) }
             try {
                 _eucBleClient.disconnect()
@@ -1646,10 +1666,6 @@ class BleSessionViewModel internal constructor(
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     fun attachToWheel(mac: String, name: String = "") {
         viewModelScope.launch {
-            if (!appConfig.cohabitationModeEnabled) {
-                Timber.w("Attach mode: refused, the cohabitation setting is disabled")
-                return@launch
-            }
             if (connectionRequested) return@launch
             finishWheelLookup()
             if (manualScanRequested) {
@@ -1658,7 +1674,7 @@ class BleSessionViewModel internal constructor(
                 stopClientScan()
             }
             val address = RememberedWheel.normalizeAddress(mac) ?: mac
-            val adapter = BluetoothAdapter.getDefaultAdapter()
+            val adapter = bluetoothAdapter()
             if (adapter == null) {
                 updateError(getApplication<Application>().getString(R.string.bluetooth_required))
                 return@launch
@@ -1770,7 +1786,34 @@ class BleSessionViewModel internal constructor(
         }
         _sessionState.update { it.copy(attachMode = false, isAttaching = false) }
         updateDisconnectedState()
-        updateError(getApplication<Application>().getString(R.string.attach_failed_unreachable))
+        val fallbackReason = if (attachFallbackAttempted) attachFallbackReason else null
+        attachFallbackReason = null
+        updateError(
+            fallbackReason ?: getApplication<Application>().getString(R.string.attach_failed_unreachable)
+        )
+    }
+
+    /**
+     * Automatic read-only fallback: the direct connection towards a single remembered
+     * wheel failed, so one attach (cohabitation) attempt is made before giving up. If it
+     * also fails, the original connection error is surfaced. Wheels blocked by the black
+     * box manual-disconnect policy never get attached: the fallback must not bypass the
+     * user's decision to leave that wheel alone.
+     */
+    @SuppressLint("MissingPermission") // Reached only from an already-permissioned connection flow.
+    private fun startAttachFallback(wheel: RememberedWheel, reason: String?): Boolean {
+        if (wheel.address.uppercase(java.util.Locale.ROOT) in appConfig.backgroundBlockedWheels) {
+            return false
+        }
+        attachFallbackAttempted = true
+        attachFallbackReason = reason
+        lastDirectConnectWheel = null
+        Timber.i(
+            "Attach mode: automatic read-only fallback to %s after a failed direct connection",
+            wheel.address
+        )
+        attachToWheel(wheel.address, wheel.name)
+        return true
     }
 
     /**
@@ -1874,7 +1917,9 @@ class BleSessionViewModel internal constructor(
                 )
                 else -> null
             }
-            if (message != null) updateError(message)
+            val fellBack = notFound && stopped && lookup.wheels.size == 1 && !attachFallbackAttempted &&
+                startAttachFallback(lookup.wheels.first(), message)
+            if (!fellBack && message != null) updateError(message)
         }
     }
 
@@ -1899,6 +1944,9 @@ class BleSessionViewModel internal constructor(
             val target = if (fallbackName.isNotBlank() &&
                 (device.name.isBlank() || device.name.equals("Unknown", ignoreCase = true))
             ) device.copy(name = fallbackName) else device
+            lastDirectConnectWheel = RememberedWheel(target.address, target.name)
+            attachFallbackAttempted = false
+            attachFallbackReason = null
             rawTrafficAddress = target.address
             rawTraffic.start()
             wheelToRemember = target.takeIf { rememberOnConnect }
