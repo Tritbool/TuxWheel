@@ -107,6 +107,9 @@ internal fun commandContractSettings(
         "SET_AVAS" to listOfNotNull(state.avasEnabled.asReportedInt()),
         "SET_DRL" to listOfNotNull(state.daytimeRunningLight.asReportedInt()),
         "SET_IMPERIAL_UNITS" to listOfNotNull(state.usesMiles.asReportedInt()),
+        // The Gotway Type-B settings word carries the suspension roll-angle preset, so the
+        // editable roll-angle row shows the live value instead of "not reported".
+        "SET_ROLL_ANGLE" to listOfNotNull(state.rollAngleMode),
     )
     // Wheels that never report a setting back leave the screen with nothing to show, so the last
     // value written to this wheel is kept and stands in for the missing report.
@@ -313,19 +316,23 @@ private fun wheelReportedSettings(
                 add(stringResource(R.string.alert1_title) to speed.toString())
             }
         }
-        state.rollAngleMode?.let { mode ->
-            val label = when (mode) {
-                0 -> R.string.low
-                1 -> R.string.medium
-                else -> R.string.high
+        if ("SET_ROLL_ANGLE" !in visibleCommandIds) {
+            state.rollAngleMode?.let { mode ->
+                val label = when (mode) {
+                    0 -> R.string.low
+                    1 -> R.string.medium
+                    else -> R.string.high
+                }
+                add(stringResource(R.string.roll_angle_title) to stringResource(label))
             }
-            add(stringResource(R.string.roll_angle_title) to stringResource(label))
         }
-        state.usesMiles?.let { usesMiles ->
-            add(
-                stringResource(R.string.wheel_controller_uses_miles) to
-                    stringResource(if (usesMiles) R.string.on else R.string.off),
-            )
+        if ("SET_IMPERIAL_UNITS" !in visibleCommandIds) {
+            state.usesMiles?.let { usesMiles ->
+                add(
+                    stringResource(R.string.wheel_controller_uses_miles) to
+                        stringResource(if (usesMiles) R.string.on else R.string.off),
+                )
+            }
         }
         state.tiltBackSpeed?.let { speed ->
             if (!speedLimitRowShowsAValue) {
@@ -506,6 +513,9 @@ private fun wheelCommandTitle(command: CommandControlModel): String {
         "SET_ALARM_SPEED" -> if (command.input is CommandInput.Choice) R.string.alarm_mode_title
             else R.string.alert1_title
         "SPEAKER_VOLUME" -> R.string.speaker_volume_title
+        "SET_BEEPER_VOLUME" -> R.string.beeper_volume_title
+        "SET_ROLL_ANGLE" -> R.string.roll_angle_title
+        "SET_IMPERIAL_UNITS" -> R.string.wheel_controller_uses_miles
         "CALIBRATE" -> R.string.wheel_calibration
         "RESET_TRIP" -> R.string.reset_trip
         "POWER_OFF" -> R.string.power_off
