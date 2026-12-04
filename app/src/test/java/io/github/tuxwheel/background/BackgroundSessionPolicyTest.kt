@@ -119,7 +119,7 @@ class BackgroundSessionPolicyTest {
         assertEquals(300_000L, policy.updateConnectionStability(false, 185_000))
         assertNull(policy.updateConnectionStability(true, 240_000))
         assertEquals(600_000L, policy.updateConnectionStability(false, 245_000))
-        assertEquals(600_000L, policy.updateConnectionStability(true, 300_000))
+        assertNull(policy.updateConnectionStability(true, 300_000))
         assertEquals(600_000L, policy.updateConnectionStability(false, 305_000))
     }
 
