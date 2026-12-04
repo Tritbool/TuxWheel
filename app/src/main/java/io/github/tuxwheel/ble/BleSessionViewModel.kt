@@ -812,11 +812,10 @@ class BleSessionViewModel internal constructor(
                     updateDisconnectedState()
                     val fallbackWheel = lastDirectConnectWheel
                     lastDirectConnectWheel = null
-                    if (!attachFallbackAttempted && fallbackWheel != null) {
+                    if (!attachFallbackAttempted && fallbackWheel != null &&
                         startAttachFallback(fallbackWheel, error.message)
-                    } else {
-                        updateError(error.message ?: "Connection failed")
-                    }
+                    ) return@launch
+                    updateError(error.message ?: "Connection failed")
                 }
             }
 
@@ -1794,10 +1793,15 @@ class BleSessionViewModel internal constructor(
     /**
      * Automatic read-only fallback: the direct connection towards a single remembered
      * wheel failed, so one attach (cohabitation) attempt is made before giving up. If it
-     * also fails, the original connection error is surfaced.
+     * also fails, the original connection error is surfaced. Wheels blocked by the black
+     * box manual-disconnect policy never get attached: the fallback must not bypass the
+     * user's decision to leave that wheel alone.
      */
     @SuppressLint("MissingPermission") // Reached only from an already-permissioned connection flow.
-    private fun startAttachFallback(wheel: RememberedWheel, reason: String?) {
+    private fun startAttachFallback(wheel: RememberedWheel, reason: String?): Boolean {
+        if (wheel.address.uppercase(java.util.Locale.ROOT) in appConfig.backgroundBlockedWheels) {
+            return false
+        }
         attachFallbackAttempted = true
         attachFallbackReason = reason
         lastDirectConnectWheel = null
@@ -1806,6 +1810,7 @@ class BleSessionViewModel internal constructor(
             wheel.address
         )
         attachToWheel(wheel.address, wheel.name)
+        return true
     }
 
     /**
@@ -1909,9 +1914,9 @@ class BleSessionViewModel internal constructor(
                 )
                 else -> null
             }
-            if (notFound && stopped && lookup.wheels.size == 1 && !attachFallbackAttempted) {
+            val fellBack = notFound && stopped && lookup.wheels.size == 1 && !attachFallbackAttempted &&
                 startAttachFallback(lookup.wheels.first(), message)
-            } else if (message != null) updateError(message)
+            if (!fellBack && message != null) updateError(message)
         }
     }
 

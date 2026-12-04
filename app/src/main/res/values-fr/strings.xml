@@ -44,7 +44,7 @@
     <string name="background_session_notif_recording_title">Bo\u00eete noire \u2014 enregistrement</string>
     <string name="background_session_notif_recording_text">Roue connect\u00e9e : %1$s</string>
     <string name="background_session_notif_failed_title">Bo\u00eete noire \u2014 \u00e9chec de l\'enregistrement</string>
-    <string name="background_session_timeout_help">Apr\u00e8s une d\u00e9connexion, TuxWheel tente de reconnecter la roue pendant ce d\u00e9lai. Au bout du d\u00e9lai, la session se termine et la roue est ignor\u00e9e jusqu\'\u00e0 ce qu\'elle disparaisse puis revienne.</string>
+    <string name="background_session_timeout_help">Apr\u00e8s une d\u00e9connexion, TuxWheel tente de reconnecter la roue pendant ce d\u00e9lai. Au bout du d\u00e9lai, la session se termine et une autre roue enregistr\u00e9e \u00e0 port\u00e9e prend le relais. Avec 0, la roue actuelle est abandonn\u00e9e imm\u00e9diatement. La roue est ensuite ignor\u00e9e pendant une minute avant d\u2019\u00eatre \u00e0 nouveau prise en compte.</string>
     <string name="background_session_disconnect_help">S\'applique quand vous vous d\u00e9connectez depuis l\'application.</string>
     <string name="background_session_disassociate">Dissocier</string>
     <string name="background_session_disassociate_confirm">Ne plus laisser Android surveiller %1$s ? La bo\u00eete noire l\'ignorera tant qu\'elle n\'est pas r\u00e9associ\u00e9e.</string>

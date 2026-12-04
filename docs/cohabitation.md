@@ -38,9 +38,11 @@ There is **no global setting**: the attach entry points are always available.
 4. **automatically**, as a fallback: when a direct connection towards a single
    remembered wheel fails (the wheel does not advertise — typically because another
    app of this phone already owns the link), TuxWheel automatically tries one attach
-   towards that wheel. A successful fallback is announced like any attach
-   ("Cohabitation active : lecture seule…"), and a failed one surfaces the original
-   connection error.
+   towards that wheel — including connection attempts made by the black box
+   (background session) service, which then records the telemetry read-only. A
+   successful fallback is announced like any attach ("Cohabitation active : lecture
+   seule…"), and a failed one surfaces the original connection error. Wheels blocked
+   by the black box manual-disconnect policy are never attached by the fallback.
 
 The attach attempt runs as a background connect with a 15-second window: if the link
 cannot be joined (wheel off, or owned by another *device*), the attempt ends with the
