@@ -20,7 +20,7 @@ import org.koin.compose.koinInject
 
 /**
  * Connection-related settings gathered in one place: the black box, the saved-wheel priority
- * following, the read-only cohabitation attach and the Bluetooth remote buttons.
+ * following and the Bluetooth remote buttons.
  */
 @Composable
 fun connectivityScreen(
@@ -53,14 +53,6 @@ fun connectivityScreen(
             default = config.autoSwitchToPriorityWheel,
         ) {
             config.autoSwitchToPriorityWheel = it
-        }
-        switchPref(
-            name = stringResource(R.string.attach_mode_setting_title),
-            desc = stringResource(R.string.attach_wheel_description),
-            themeIcon = ThemeIconEnum.TripsShare,
-            default = config.cohabitationModeEnabled,
-        ) {
-            config.cohabitationModeEnabled = it
         }
         clickablePref(
             name = stringResource(R.string.remote_buttons_title),
