@@ -49,7 +49,7 @@ fun connectivityScreen(
         switchPref(
             name = stringResource(R.string.auto_switch_wheels_title),
             desc = stringResource(R.string.auto_switch_wheels_description),
-            themeIcon = ThemeIconEnum.MenuWheelSearch,
+            themeIcon = ThemeIconEnum.MenuWheelOn,
             default = config.autoSwitchToPriorityWheel,
         ) {
             config.autoSwitchToPriorityWheel = it
