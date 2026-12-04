@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -163,6 +164,14 @@ fun remoteButtonsScreen(
                             )
                             Text(stringResource(actionLabel(candidate)))
                         }
+                        if (candidate == RemoteButtonAction.ToggleSpeedLimiter ||
+                            candidate == RemoteButtonAction.ToggleStealth
+                        ) {
+                            Text(
+                                text = stringResource(R.string.stationary_only_warning),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                     }
                     clickablePref(
                         name = stringResource(R.string.remote_button_forget),
@@ -199,6 +208,7 @@ private fun keyLabel(keyCode: Int): String =
 
 private fun actionLabel(action: RemoteButtonAction): Int = when (action) {
     RemoteButtonAction.ToggleSpeedLimiter -> R.string.remote_action_speed_limiter
+    RemoteButtonAction.ToggleStealth -> R.string.remote_action_stealth
     RemoteButtonAction.ToggleLight -> R.string.remote_action_light
     RemoteButtonAction.ToggleWheelLock -> R.string.remote_action_lock
     RemoteButtonAction.Beep -> R.string.remote_action_beep

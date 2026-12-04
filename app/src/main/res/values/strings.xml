@@ -321,10 +321,11 @@
     <string name="nine">9</string>
     <string name="on_board_horn_ks">On-board (KingSong)</string>
     <string name="bluetooth_audio_horn">via bluetooth audio</string>
-    <string name="speed_settings_title">Application Settings</string>
-    <string name="stealth_settings_title">Stealth / sheriff mode</string>
-    <string name="stealth_master_title">Enable stealth / sheriff mode</string>
-    <string name="stealth_master_description">Turn every stealth option on or off at once: hide trip maximum and average speeds, and leave the speed column out of newly recorded CSV logs. Each option can also be controlled individually below.</string>
+    <string name="speed_settings_title">TuxWheel settings</string>
+    <string name="connectivity_settings_title">Connectivity</string>
+    <string name="stealth_settings_title">Stealth mode</string>
+    <string name="stealth_master_title">Enable stealth mode</string>
+    <string name="stealth_master_description">Turn every stealth option on or off at once: hide trip maximum and average speeds, leave the speed column out of newly recorded CSV logs, and turn the wheel speed limiter on when that option is enabled below. Each option can also be controlled individually below.</string>
     <string name="logs_settings_title">Log Settings</string>
     <string name="alarm_settings_title">Alarm Settings</string>
     <string name="watch_settings_title">Watch/Band Preferences</string>
@@ -332,8 +333,11 @@
     <string name="trip_settings_title">Trip Settings</string>
     <string name="hide_trip_speeds" translatable="false">hide_trip_speeds</string>
     <string name="stealth_logging" translatable="false">stealth_logging</string>
-    <string name="trip_stealth_mode_title">Stealth / sheriff mode</string>
-    <string name="log_stealth_mode_title">Stealth / sheriff logging</string>
+    <string name="stealth_speed_limiter" translatable="false">stealth_speed_limiter</string>
+    <string name="trip_stealth_mode_title">Trip stealth</string>
+    <string name="log_stealth_mode_title">Log stealth</string>
+    <string name="stealth_speed_limiter_title">Speed limiter</string>
+    <string name="stealth_speed_limiter_description">Also turn the wheel speed limiter on when stealth mode is on. The limiter command is only sent while the wheel is stationary.</string>
     <string name="stealth_trip_description">Hide maximum and average speeds in trip history. Stored trip data is unchanged.</string>
     <string name="stealth_log_description">Leave the speed field empty in newly recorded CSV logs. Existing log files are not changed.</string>
     <string name="reset_max_values_title">Reset maximum values</string>
@@ -356,6 +360,8 @@
     <string name="remote_button_action_title">Action for “%1$s”</string>
     <string name="remote_button_forget">Forget this button</string>
     <string name="remote_action_speed_limiter">Toggle speed limiter</string>
+    <string name="remote_action_stealth">Toggle stealth mode</string>
+    <string name="stationary_only_warning">Only use while the wheel is stationary: if the wheel is moving, the command is not sent.</string>
     <string name="remote_action_light">Toggle wheel headlight</string>
     <string name="remote_action_lock">Toggle wheel lock (only when stationary)</string>
     <string name="remote_action_beep">Beep</string>
@@ -750,7 +756,7 @@
     <string name="lock_wheel">Lock wheel</string>
     <string name="speed_limiter_title">Speed limiter</string>
     <string name="speed_limiter_enabled_title">Speed limiter</string>
-    <string name="speed_limiter_enabled_description">Limit the wheel max speed. Your own max speed is restored when turned off</string>
+    <string name="speed_limiter_enabled_description">Limit the wheel max speed. Your own max speed is restored when turned off. Only change it while the wheel is stationary</string>
     <string name="speed_limiter_speed_title">Limited speed</string>
     <string name="speed_limiter_speed_description">Max speed applied while the speed limiter is on</string>
     <string name="speed_limiter_saved_title">Your max speed</string>
@@ -760,6 +766,7 @@
     <string name="speed_limiter_off">Speed limiter off</string>
     <string name="speed_limiter_unavailable">Speed limiter unavailable for this wheel</string>
     <string name="speed_limiter_blocker_not_connected">No wheel is connected.</string>
+    <string name="speed_limiter_blocker_wheel_moving">The wheel is moving. Come to a stop before changing the speed limiter.</string>
     <string name="speed_limiter_blocker_unsupported">This wheel does not expose a usable speed-limit command.</string>
     <string name="speed_limiter_blocker_contract">This wheel’s speed-limit command cannot be driven: %1$s</string>
     <string name="speed_limiter_blocker_limit_out_of_range">Saved limit %1$d km/h is outside this wheel’s %2$d–%3$d km/h range. Move the slider to a new value.</string>

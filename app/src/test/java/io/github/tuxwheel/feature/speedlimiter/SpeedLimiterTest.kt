@@ -237,4 +237,26 @@ class SpeedLimiterTest {
         assertThat(SpeedLimiter.disable(session, config)).isFalse()
         verify(exactly = 0) { session.sendCommand(any<String>(), any<CommandValue>()) }
     }
+
+    @Test
+    fun `limiter never engages while the wheel is moving`() {
+        connect(reportedMax = 50)
+        every { states.value.lastData!!.speed } returns 5.0
+        assertThat(SpeedLimiter.enable(session, config)).isFalse()
+        assertThat(SpeedLimiter.enableBlocker(session, config)).isEqualTo(LimiterBlocker.WheelMoving)
+        assertThat(enabled).isFalse()
+        verify(exactly = 0) { session.sendCommand(any<String>(), any<CommandValue>()) }
+    }
+
+    @Test
+    fun `limiter never releases while the wheel is moving`() {
+        connect(reportedMax = 50)
+        SpeedLimiter.enable(session, config)
+        assertThat(enabled).isTrue()
+        every { states.value.lastData!!.speed } returns 5.0
+        assertThat(SpeedLimiter.disable(session, config)).isFalse()
+        assertThat(SpeedLimiter.disableBlocker(session, config)).isEqualTo(LimiterBlocker.WheelMoving)
+        assertThat(enabled).isTrue()
+        verify(exactly = 1) { session.sendCommand(any<String>(), any<CommandValue>()) }
+    }
 }

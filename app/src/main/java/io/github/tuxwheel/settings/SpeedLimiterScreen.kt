@@ -46,6 +46,8 @@ internal fun blockerText(context: Context, blocker: LimiterBlocker): String = wh
         context.getString(R.string.speed_limiter_blocker_kingsong_alarms)
     LimiterBlocker.NoSavedMaxSpeed ->
         context.getString(R.string.speed_limiter_blocker_no_saved_max)
+    LimiterBlocker.WheelMoving ->
+        context.getString(R.string.speed_limiter_blocker_wheel_moving)
 }
 
 @Composable
@@ -100,6 +102,7 @@ fun speedLimiterScreen(
         blocker?.let {
             Text(text = blockerText(context, it))
         }
+        Text(text = stringResource(R.string.stationary_only_warning))
         if (available && range != null) {
             if (!storedLimitAllowed) {
                 Text(stringResource(R.string.speed_limiter_contract_invalid))

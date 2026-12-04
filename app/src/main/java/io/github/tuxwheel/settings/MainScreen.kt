@@ -24,6 +24,7 @@ enum class SettingsScreenEnum(@StringRes val title: Int) {
     SpeedLimiter(title = R.string.speed_limiter_title),
     Stealth(title = R.string.stealth_settings_title),
     Application(title = R.string.speed_settings_title),
+    Connectivity(title = R.string.connectivity_settings_title),
     Log(title = R.string.logs_settings_title),
     Alarm(title = R.string.alarm_settings_title),
     Wheel(title = R.string.wheel_settings_title),
@@ -101,6 +102,9 @@ fun mainScreen(
             }
             composable(route = SettingsScreenEnum.Application.name) {
                 applicationScreen()
+            }
+            composable(route = SettingsScreenEnum.Connectivity.name) {
+                connectivityScreen(onSelect = { navController.navigate(it) })
             }
             composable(route = SettingsScreenEnum.Log.name) {
                 logScreen()

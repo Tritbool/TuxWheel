@@ -63,8 +63,10 @@
     <string name="trip_share_failed">Impossible de partager le fichier du trajet.</string>
     <string name="trip_import_failed">Impossible d’importer %1$d fichier(s) sélectionné(s).</string>
     <string name="trip_import_success">%1$d journal(aux) importé(s).</string>
-    <string name="trip_stealth_mode_title">Mode discret / sheriff</string>
-    <string name="log_stealth_mode_title">Mode discret / sheriff des journaux</string>
+    <string name="trip_stealth_mode_title">Mode stealth (trajets)</string>
+    <string name="log_stealth_mode_title">Mode stealth (journaux)</string>
+    <string name="stealth_speed_limiter_title">Limiteur de vitesse</string>
+    <string name="stealth_speed_limiter_description">Active aussi le limiteur de vitesse de la roue quand le mode stealth est activé. La commande du limiteur n\'est envoyée que roue à l\'arrêt.</string>
     <string name="stealth_trip_description">Masquer les vitesses maximale et moyenne dans l’historique des trajets. Les données enregistrées restent inchangées.</string>
     <string name="stealth_log_description">Laisser vide le champ vitesse des nouveaux journaux CSV. Les fichiers existants ne sont pas modifiés.</string>
     <string name="wheel_section_pedals">Pédales</string>
@@ -241,7 +243,8 @@
 	<string name="free">Libre</string>
 	<string name="on_board_horn_ks">Embarqué (KingSong)</string>
 	<string name="bluetooth_audio_horn">Via bluetooth audio</string>
-	<string name="speed_settings_title">Paramétres généraux</string>
+    <string name="speed_settings_title">Paramètres de TuxWheel</string>
+    <string name="connectivity_settings_title">Connectivité</string>
 	<string name="logs_settings_title">Paramètres de journalisation</string>
 	<string name="alarm_settings_title">Paramètres alarmes</string>
 	<string name="watch_settings_title">Préferences montre</string>
@@ -641,6 +644,8 @@
     <string name="remote_action_light">Basculer le phare de la roue</string>
     <string name="remote_action_lock">Basculer le verrouillage de la roue (roue immobile uniquement)</string>
     <string name="remote_action_speed_limiter">Basculer le limiteur de vitesse</string>
+    <string name="remote_action_stealth">Basculer le mode stealth</string>
+    <string name="stationary_only_warning">À utiliser uniquement roue à l\'arrêt : si la roue roule, la commande n\'est pas envoyée.</string>
     <string name="remote_button_action_title">Action pour « %1$s »</string>
     <string name="remote_button_duplicate_note">La dernière capture a mis à jour une entrée existante : cette télécommande envoie la même touche Android depuis plusieurs boutons (ex. AB Shutter 3 envoie Volume Haut deux fois), ils ne peuvent donc pas être associés à des actions différentes.</string>
     <string name="remote_button_forget">Oublier ce bouton</string>
@@ -694,9 +699,10 @@
     <string name="speed_limiter_blocker_no_reported_max">La roue n\'a pas remonté sa propre vitesse maximale, il n\'y a donc rien à restaurer à l\'extinction du limiteur. Roulez quelques secondes pour que la télémétrie arrive, puis réessayez.</string>
     <string name="speed_limiter_blocker_no_saved_max">Aucune vitesse maximale n\'a été mémorisée, le limiteur ne peut donc pas être éteint sans écrire une vitesse inconnue dans la roue.</string>
     <string name="speed_limiter_blocker_not_connected">Aucune roue n\'est connectée.</string>
+    <string name="speed_limiter_blocker_wheel_moving">La roue est en mouvement. Arrêtez-vous avant de modifier le limiteur de vitesse.</string>
     <string name="speed_limiter_blocker_unsupported">Cette roue n\'expose pas de commande de limite de vitesse utilisable.</string>
     <string name="speed_limiter_contract_invalid">La valeur enregistrée n\'est pas permise par le contrat de commande de cette roue ; choisissez une nouvelle valeur.</string>
-    <string name="speed_limiter_enabled_description">Limite la vitesse maximale de la roue. Votre propre vitesse max est restaurée à l\'extinction</string>
+    <string name="speed_limiter_enabled_description">Limite la vitesse maximale de la roue. Votre propre vitesse max est restaurée à l\'extinction. À modifier uniquement roue à l\'arrêt</string>
     <string name="speed_limiter_enabled_title">Limiteur de vitesse</string>
     <string name="speed_limiter_not_connected">Connectez une roue prenant en charge la limite de vitesse pour activer ou désactiver le limiteur</string>
     <string name="speed_limiter_off">Limiteur de vitesse désactivé</string>
@@ -716,9 +722,9 @@
     <string name="standby_delay_description">Délai de veille quand la roue est inactive</string>
     <string name="standby_delay_title">Veille</string>
     <string name="started_raw_logging">Début de la journalisation RAW vers</string>
-    <string name="stealth_master_description">Active ou désactive toutes les options discrètes d\'un coup : masquer les vitesses max et moyennes des trajets, et laisser la colonne vitesse vide des nouveaux journaux CSV. Chaque option reste réglable individuellement ci-dessous.</string>
-    <string name="stealth_master_title">Activer le mode discret / sheriff</string>
-    <string name="stealth_settings_title">Mode discret / sheriff</string>
+    <string name="stealth_master_description">Active ou désactive toutes les options stealth d\'un coup : masquer les vitesses max et moyennes des trajets, laisser la colonne vitesse vide des nouveaux journaux CSV, et activer le limiteur de vitesse de la roue si l\'option est activée ci-dessous. Chaque option reste réglable individuellement ci-dessous.</string>
+    <string name="stealth_master_title">Activer le mode stealth</string>
+    <string name="stealth_settings_title">Mode stealth</string>
     <string name="stopped_raw_logging">Fin de la journalisation RAW vers</string>
     <string name="system_category_title">Système</string>
     <string name="taillight_settings_description">Active ou désactive le feu arrière</string>

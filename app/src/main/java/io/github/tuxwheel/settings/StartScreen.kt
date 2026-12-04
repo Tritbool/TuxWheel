@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -29,7 +28,6 @@ import io.github.tuxwheel.BuildConfig
 import io.github.tuxwheel.R
 import io.github.tuxwheel.ble.BleSessionViewModel
 import io.github.tuxwheel.ble.getWheelType
-import io.github.tuxwheel.background.BackgroundSessionSettingsActivity
 import io.github.tuxwheel.utils.Constants
 import io.github.tuxwheel.utils.ThemeIconEnum
 import org.koin.compose.koinInject
@@ -42,13 +40,6 @@ fun startScreen(
     val viewModel: BleSessionViewModel = koinInject()
     val sessionState by viewModel.sessionState.collectAsStateWithLifecycle()
     val isSpecificVisible = sessionState.getWheelType() != Constants.WHEEL_TYPE.Unknown
-    val config: AppConfig = koinInject()
-    val blackBoxStatus by produceState(
-        initialValue = blackBoxSettingStatus(config),
-        config,
-    ) {
-        config.dashboardPreferences().collect { value = blackBoxSettingStatus(config) }
-    }
     Column(
         modifier = modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -80,32 +71,10 @@ fun startScreen(
             onSelect(SettingsScreenEnum.Log.name)
         }
         clickablePref(
-            name = stringResource(R.string.background_session_title),
-            desc = stringResource(blackBoxStatus),
-        ) {
-            context.startActivity(Intent(context, BackgroundSessionSettingsActivity::class.java))
-        }
-        clickablePref(
-            name = stringResource(R.string.remote_buttons_title),
+            name = stringResource(R.string.connectivity_settings_title),
             themeIcon = ThemeIconEnum.MenuBluetooth,
         ) {
-            onSelect(SettingsScreenEnum.RemoteButtons.name)
-        }
-        switchPref(
-            name = stringResource(R.string.auto_switch_wheels_title),
-            desc = stringResource(R.string.auto_switch_wheels_description),
-            default = config.autoSwitchToPriorityWheel,
-        ) {
-            config.autoSwitchToPriorityWheel = it
-        }
-        switchPref(
-            name = stringResource(R.string.attach_mode_setting_title),
-            desc = stringResource(R.string.attach_wheel_description),
-            themeIcon = ThemeIconEnum.TripsShare,
-            default = config.cohabitationModeEnabled,
-            showDiv = false,
-        ) {
-            config.cohabitationModeEnabled = it
+            onSelect(SettingsScreenEnum.Connectivity.name)
         }
         if (isSpecificVisible) {
             clickablePref(
@@ -209,12 +178,6 @@ fun startScreen(
             showAboutDialog = true
         }
     }
-}
-
-private fun blackBoxSettingStatus(config: AppConfig): Int = when {
-    !config.backgroundSessionEnabled -> R.string.background_session_disabled
-    config.backgroundSessionPaused -> R.string.background_session_paused
-    else -> R.string.background_session_enabled
 }
 
 @Preview
