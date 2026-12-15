@@ -10,7 +10,9 @@ the interface is in the background and exposes logging controls in its notificat
 Grant notification permission on Android versions that request it.
 
 New files are saved under **Downloads/TuxWheel**. Existing CSV logs remain
-available to the trips page.
+available to the trips page. Ride CSV writes are buffered and pushed to storage
+at least once per second (and right after the header): an abrupt process
+termination loses at most the last second of rows, never the whole ride.
 ### Log format
 
 By default, ride logs use the legacy WheelLog-compatible CSV schema so
