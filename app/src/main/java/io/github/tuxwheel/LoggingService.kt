@@ -638,8 +638,13 @@ class LoggingService : Service() {
 
         fun activeLogLocation(): String? = instance?.fileUtil?.logLocation
 
-        /** Self-describing marker of the enriched, documented schema (docs/log_format.md). */
-        const val SCHEMA_VERSION = "tuxwheel-2"
+        /**
+         * Self-describing marker of the enriched, documented schema (docs/log_format.md).
+         * Bumped to `tuxwheel-3` with the unit-suffixed column rename and the frame_type
+         * drop: `tuxwheel-2` identified several different column layouts, which made
+         * files impossible to tell apart for third-party parsers.
+         */
+        const val SCHEMA_VERSION = "tuxwheel-3"
 
         private const val LEGACY_LOG_HEADER =
             "date,time,speed,voltage,phase_current,current,power,torque,pwm,battery_level," +

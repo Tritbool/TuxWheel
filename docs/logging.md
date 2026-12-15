@@ -20,7 +20,7 @@ per row (temperatures per sensor, limits, alarms, ride times, serial and
 firmware identity, cell voltages…). Both schemas are specified, with units
 and nullability, in [docs/log_format.md](log_format.md) so third parties can
 consume the files; v2 files self-identify through the `schema` column value
-`tuxwheel-2`. The format applies when a log file is created; appended
+`tuxwheel-3` (the current, unit-suffixed layout; see [docs/log_format.md](log_format.md)). The format applies when a log file is created; appended
 "continue this day" logs keep the file's original schema.
 
 **Minimum logged distance** (Log settings, default 10 m) discards a freshly
