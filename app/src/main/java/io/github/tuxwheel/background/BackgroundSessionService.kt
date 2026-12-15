@@ -54,7 +54,7 @@ class BackgroundSessionService : Service() {
     private var stopping = false
     private var lastNotificationText: Int? = null
     private var lastNotificationContent: String? = null
-    private val sessionSleepUntil = mutableMapOf<String, Long>()
+    private val standby = WheelStandby()
     private var connectedNotifiedFor: String? = null
 
     override fun onBind(intent: Intent): IBinder? = null
@@ -150,7 +150,7 @@ class BackgroundSessionService : Service() {
             manager.disappeared(address)
         }
 
-        sessionSleepUntil.entries.removeAll { it.key !in manager.present.value }
+        standby.refresh(manager.present.value, now)
         val state = session.sessionState.value
         if (manualDisconnectPending) {
             if (state.connectionState != BLEConstants.ConnectionState.DISCONNECTED || state.isReconnecting) return
@@ -191,7 +191,7 @@ class BackgroundSessionService : Service() {
         val cooldown = policy.updateConnectionStability(state.isConnected, now)
         if (cooldown != null) {
             Timber.i("Black box cooldown: wheel %s keeps dropping, standby %d ms", currentAddress, cooldown)
-            sessionSleepUntil[currentAddress] = now + cooldown
+            standby.sleep(currentAddress, now + cooldown, survivesAbsence = true)
             session.disconnect(userInitiated = false)
             finishSession()
             showNotification(R.string.background_session_waiting)
@@ -206,7 +206,7 @@ class BackgroundSessionService : Service() {
             // and leaves the log service running against a wheel that will not come back. Give
             // the vanished wheel a standby slot and hand control back to the chooser now.
             Timber.i("Black box handover: current wheel absent, another wheel is present")
-            sessionSleepUntil[currentAddress] = now + IGNORED_WHEEL_STANDBY_MILLIS
+            standby.sleep(currentAddress, now + IGNORED_WHEEL_STANDBY_MILLIS)
             session.disconnect(userInitiated = false)
             finishSession()
             showNotification(R.string.background_session_waiting)
@@ -219,12 +219,14 @@ class BackgroundSessionService : Service() {
             config.backgroundInterruptedAt = System.currentTimeMillis()
         }
         if (policy.expired(now, config.backgroundSessionTimeoutMinutes * 60_000L)) {
-            sessionSleepUntil[requireNotNull(policy.address)] =
+            standby.sleep(
+                requireNotNull(policy.address),
                 now + if (config.backgroundSessionTimeoutMinutes > 0) {
                     config.backgroundSessionTimeoutMinutes * 60_000L
                 } else {
                     IGNORED_WHEEL_STANDBY_MILLIS
-                }
+                },
+            )
             session.disconnect(userInitiated = false)
             finishSession()
             showNotification(R.string.background_session_waiting)
@@ -306,9 +308,7 @@ class BackgroundSessionService : Service() {
     }
 
     private fun awakeWheels(now: Long): List<String> =
-        config.rememberedWheels.map { it.address }.filter { address ->
-            (sessionSleepUntil[address] ?: 0L) <= now
-        }
+        config.rememberedWheels.map { it.address }.filter { standby.isAwake(it, now) }
 
     private fun wheelDisplayName(address: String): String =
         config.rememberedWheels.firstOrNull { it.address == address }?.displayName ?: address
