@@ -662,8 +662,13 @@ class LoggingService : Service() {
 
         fun activeLogLocation(): String? = instance?.fileUtil?.logLocation
 
-        /** Self-describing marker of the enriched, documented schema (docs/log_format.md). */
-        const val SCHEMA_VERSION = "tuxwheel-2"
+        /**
+         * Self-describing marker of the enriched, documented schema (docs/log_format.md).
+         * Bumped to `tuxwheel-3` with the unit-suffixed column rename and the frame_type
+         * drop: `tuxwheel-2` identified several different column layouts, which made
+         * files impossible to tell apart for third-party parsers.
+         */
+        const val SCHEMA_VERSION = "tuxwheel-3"
 
         /** Upper bound between two flushes of the buffered ride CSV to storage. */
         internal const val RIDE_FLUSH_INTERVAL_MS = 1_000L
