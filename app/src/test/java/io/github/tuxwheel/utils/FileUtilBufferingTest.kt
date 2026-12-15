@@ -43,4 +43,18 @@ class FileUtilBufferingTest {
             writer.close()
         }
     }
+
+    @Test fun `flush pushes buffered rows without closing the stream`() {
+        val file = temporaryFolder.newFile()
+        val writer = writer(file, buffered = true)
+        writer.writeLine("date,time,speed")
+        assertThat(file.length()).isEqualTo(0L)
+        writer.flush()
+        assertThat(file.readText()).isEqualTo("date,time,speed\r\n")
+        writer.writeLine("2026-12-04,12:00:00.000,0.0")
+        writer.flush()
+        assertThat(file.readText())
+            .isEqualTo("date,time,speed\r\n2026-12-04,12:00:00.000,0.0\r\n")
+        writer.close()
+    }
 }

@@ -177,6 +177,22 @@ class FileUtil(val context: Context, private val buffered: Boolean = false) {
         return inputStream?.use { it.readBytes() }
     }
 
+    /**
+     * Pushes buffered rows to the underlying storage. Unlike [close] the stream stays
+     * usable, so logging continues after the call. Failures are logged, never thrown.
+     */
+    fun flush() {
+        val current = stream ?: return
+        try {
+            current.flush()
+        } catch (e: IOException) {
+            if (!ignoreTimber) {
+                Timber.wtf("Flush failed. %s", e.message)
+            }
+            e.printStackTrace()
+        }
+    }
+
     fun close() {
         if (stream == null) {
             return

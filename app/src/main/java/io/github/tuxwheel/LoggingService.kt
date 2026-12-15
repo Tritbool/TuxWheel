@@ -45,6 +45,11 @@ class LoggingService : Service() {
     private var logStarted = false
     private var lastLoggedTimestamp: Long? = null
 
+    // The ride CSV stream is buffered: without a periodic flush, an abrupt process
+    // termination (crash, kill, swipe) loses every buffered row including the header,
+    // leaving a 0-byte file. Rows are pushed to storage at least once per second.
+    private var lastRideFlushElapsed: Long? = null
+
     private var rawFileUtil: FileUtil? = null
     private var rawFileAddress: String? = null
     private var rawLoggingJob: Job? = null
@@ -72,6 +77,8 @@ class LoggingService : Service() {
         if (connectionState != BLEConstants.ConnectionState.CONNECTED) {
             // Park logging: nothing is appended until fresh telemetry arrives again.
             lastLoggedTimestamp = null
+            // Parked periods can be long: do not leave the last rows sitting in the buffer.
+            fileUtil?.flush()
             closeBmsFile()
         }
     }
@@ -196,6 +203,9 @@ class LoggingService : Service() {
             appConfig.continueThisDayLogMacException = ""
             modernLogFormat = appConfig.logFormatModern
             file.writeLine(if (modernLogFormat) MODERN_LOG_HEADER else LEGACY_LOG_HEADER)
+            // Make the file non-empty on disk right away, even if the process dies
+            // before the next periodic flush.
+            file.flush()
         }
         broadcastState(file.absolutePath, true)
         Timber.i("DataLogger Started")
@@ -518,6 +528,7 @@ class LoggingService : Service() {
         if (modernLogFormat) {
             file.writeLine(buildModernLogLine())
             if (appConfig.enableBmsData) updateBmsFile()
+            maybeFlushRideFile()
             return
         }
         val speed = if (appConfig.stealthLogging) "" else String.format(Locale.US, "%.2f", wd.speedDouble)
@@ -545,6 +556,19 @@ class LoggingService : Service() {
             )
         )
         if (appConfig.enableBmsData) updateBmsFile()
+        maybeFlushRideFile()
+    }
+
+    /**
+     * Pushes the buffered ride CSV to storage at most once per [RIDE_FLUSH_INTERVAL_MS]:
+     * an abrupt process termination then loses at most the last interval of rows
+     * instead of the whole ride. Failures are logged by [FileUtil.flush], never thrown.
+     */
+    private fun maybeFlushRideFile() {
+        val elapsed = SystemClock.elapsedRealtime()
+        if (lastRideFlushElapsed?.let { elapsed - it < RIDE_FLUSH_INTERVAL_MS } == true) return
+        fileUtil?.flush()
+        lastRideFlushElapsed = elapsed
     }
 
     private fun formatInt(value: Int?): String = value?.toString() ?: ""
@@ -640,6 +664,9 @@ class LoggingService : Service() {
 
         /** Self-describing marker of the enriched, documented schema (docs/log_format.md). */
         const val SCHEMA_VERSION = "tuxwheel-2"
+
+        /** Upper bound between two flushes of the buffered ride CSV to storage. */
+        internal const val RIDE_FLUSH_INTERVAL_MS = 1_000L
 
         private const val LEGACY_LOG_HEADER =
             "date,time,speed,voltage,phase_current,current,power,torque,pwm,battery_level," +
